@@ -589,6 +589,14 @@ function guardarFechaHoraModal() {
 }
 
 /* ==================== PÁGINA 5: PROVEEDORES Y COMPRAS ==================== */
+function actualizarBadgeCompraNav() {
+  const badge = document.getElementById('badgeCompraNav');
+  if (!badge) return;
+  const totalItems = carritoCompra.reduce((a, it) => a + (Number(it.cantidad) || 0), 0);
+  badge.textContent = totalItems > 99 ? '99+' : String(totalItems);
+  badge.classList.toggle('visible', totalItems > 0);
+}
+
 function cambiarSubVistaProv(vista) {
   subVistaProv = vista;
   document.getElementById('tabProvCompra').classList.toggle('activa', vista === 'compra');
@@ -605,6 +613,7 @@ function renderSeccionProveedores() {
   renderAlertasStock();
   renderPedidosGenerales();
   renderGridProveedores();
+  actualizarBadgeCompraNav();
 }
 
 function renderChipsProveedoresCompra() {
@@ -679,29 +688,100 @@ function seleccionarProdCompra(filaId) {
   productoSeleccionadoCompra = p;
   document.getElementById('busquedaProdCompra').value = p.nombre;
   document.getElementById('sugerenciasCompra')?.classList.remove('visible');
-  document.getElementById('cantCompra').focus();
+  const cantInp = document.getElementById('cantCompra');
+  if (cantInp) {
+    cantInp.focus();
+    cantInp.select();
+  }
+}
+
+function teclaEnBuscadorCompra(e) {
+  const cont = document.getElementById('sugerenciasCompra');
+  const items = cont ? cont.querySelectorAll('.resultado-item') : [];
+  if (e.key === 'Escape') { limpiarProdCompra(); return; }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (items.length > 0 && cont.classList.contains('visible')) {
+      items[0].click();
+    } else {
+      const cantInp = document.getElementById('cantCompra');
+      if (cantInp) {
+        cantInp.focus();
+        cantInp.select();
+      }
+    }
+  }
+}
+
+function teclaEnCantidadCompra(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const costoInp = document.getElementById('costoTotalCompra');
+    if (costoInp && !costoInp.disabled) {
+      costoInp.focus();
+      costoInp.select();
+    } else {
+      agregarItemCompra();
+    }
+  }
+}
+
+function teclaEnCostoCompra(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    agregarItemCompra();
+  }
+}
+
+function alToggleRegaloCompra() {
+  const esRegalo = Boolean(document.getElementById('esRegaloCompra')?.checked);
+  const inpCosto = document.getElementById('costoTotalCompra');
+  if (!inpCosto) return;
+  if (esRegalo) {
+    inpCosto.value = '0';
+    inpCosto.disabled = true;
+  } else {
+    inpCosto.disabled = false;
+    inpCosto.value = '';
+    inpCosto.focus();
+  }
 }
 
 function agregarItemCompra() {
   const nom = document.getElementById('busquedaProdCompra').value.trim();
   const cant = Math.max(1, Number(document.getElementById('cantCompra').value) || 1);
-  const costoTot = Number(document.getElementById('costoTotalCompra').value) || 0;
-  if (!nom) { mostrarToast('Escribe o elige un producto', 'warn'); return; }
-  if (costoTot <= 0) { mostrarToast('Ingresa el costo total', 'warn'); return; }
+  const esRegalo = Boolean(document.getElementById('esRegaloCompra')?.checked);
+  const costoTot = esRegalo ? 0 : (Number(document.getElementById('costoTotalCompra').value) || 0);
 
-  const cu = costoTot / cant;
-  const pVenta = productoSeleccionadoCompra ? Number(productoSeleccionadoCompra.precio) || 0 : 0;
+  if (!nom) {
+    mostrarToast('Escribe o elige un producto', 'warn');
+    return;
+  }
+  if (!esRegalo && costoTot <= 0) {
+    mostrarToast('Ingresa el costo total o marca "🎁 Regalo"', 'warn');
+    return;
+  }
+
+  const cu = esRegalo ? 0 : (costoTot / cant);
+  const pVenta = productoSeleccionadoCompra ? (Number(productoSeleccionadoCompra.precio) || 0) : 0;
   carritoCompra.push({
     fila: productoSeleccionadoCompra ? productoSeleccionadoCompra.fila : null,
     producto: nom,
     cantidad: cant,
     costoUnitario: cu,
     costoTotal: costoTot,
-    precioVenta: pVenta
+    precioVenta: pVenta,
+    esRegalo: esRegalo
   });
 
   document.getElementById('cantCompra').value = 1;
-  document.getElementById('costoTotalCompra').value = '';
+  const chkRegalo = document.getElementById('esRegaloCompra');
+  if (chkRegalo) chkRegalo.checked = false;
+  const inpCosto = document.getElementById('costoTotalCompra');
+  if (inpCosto) {
+    inpCosto.disabled = false;
+    inpCosto.value = '';
+  }
   limpiarProdCompra();
   renderCarritoCompra();
 }
@@ -713,6 +793,7 @@ function eliminarItemCompra(idx) {
 
 function renderCarritoCompra() {
   const tbody = document.getElementById('tablaCarritoCompra');
+  actualizarBadgeCompraNav();
   if (!tbody) return;
   if (!carritoCompra.length) {
     tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; opacity:0.6;">Agrega productos para armar la compra.</td></tr>';
@@ -721,13 +802,15 @@ function renderCarritoCompra() {
   }
 
   tbody.innerHTML = carritoCompra.map((it, i) => {
-    const margen = it.precioVenta > 0 ? Math.round(((it.precioVenta - it.costoUnitario) / it.precioVenta) * 100) : null;
-    const mgHtml = margen !== null ? `<span class="${margen < 15 ? 'margen-bajo' : 'margen-ok'}">${margen}%</span>` : '-';
+    const margen = (!it.esRegalo && it.precioVenta > 0) ? Math.round(((it.precioVenta - it.costoUnitario) / it.precioVenta) * 100) : null;
+    const mgHtml = it.esRegalo
+      ? '<span class="badge-metodo badge-efectivo">🎁 Regalo</span>'
+      : (margen !== null ? `<span class="${margen < 15 ? 'margen-bajo' : 'margen-ok'}">${margen}%</span>` : '-');
     return `<tr>
       <td><strong>${escHtml(it.producto)}</strong></td>
       <td>${it.cantidad}</td>
-      <td>L ${it.costoUnitario.toFixed(2)}</td>
-      <td><strong>L ${it.costoTotal.toFixed(2)}</strong></td>
+      <td>L ${Number(it.costoUnitario).toFixed(2)}</td>
+      <td><strong>L ${Number(it.costoTotal).toFixed(2)}</strong></td>
       <td>${mgHtml}</td>
       <td><button type="button" class="btn btn-peligro btn-sm" onclick="eliminarItemCompra(${i})">✕</button></td>
     </tr>`;
@@ -738,8 +821,16 @@ function renderCarritoCompra() {
 function recalcularTotalCompraUI() {
   const sub = carritoCompra.reduce((a, it) => a + (Number(it.costoTotal) || 0), 0);
   const trans = Math.max(0, Number(document.getElementById('transporteCompra')?.value) || 0);
+  const sumarIsv = Boolean(document.getElementById('chkIsvCompra')?.checked);
+  const isvMonto = sumarIsv ? (sub * 0.15) : 0;
+
+  const isvTxt = document.getElementById('isvMontoCompraTxt');
+  if (isvTxt) {
+    isvTxt.textContent = `L ${isvMonto.toFixed(2)}`;
+  }
+
   const el = document.getElementById('totalCarritoCompra');
-  if (el) el.textContent = 'L ' + (sub + trans).toFixed(2);
+  if (el) el.textContent = 'L ' + (sub + trans + isvMonto).toFixed(2);
 }
 
 function guardarCompraDetallada() {
@@ -747,6 +838,9 @@ function guardarCompraDetallada() {
   const prov = document.getElementById('inputProvCompra').value.trim() || 'General';
   const sumar = document.getElementById('checkSumarInventario').value === 'SI';
   const trans = Math.max(0, Number(document.getElementById('transporteCompra')?.value) || 0);
+  const sumarIsv = Boolean(document.getElementById('chkIsvCompra')?.checked);
+  const sub = carritoCompra.reduce((a, it) => a + (Number(it.costoTotal) || 0), 0);
+  const isvMonto = sumarIsv ? Number((sub * 0.15).toFixed(2)) : 0;
   const fechaCustom = document.getElementById('fechaCompraCustom')?.value || null;
   const horaCustom = document.getElementById('horaCompraCustom')?.value || null;
 
@@ -755,6 +849,8 @@ function guardarCompraDetallada() {
     .withSuccessHandler(data => {
       carritoCompra = [];
       document.getElementById('transporteCompra').value = 0;
+      const chkIsv = document.getElementById('chkIsvCompra');
+      if (chkIsv) chkIsv.checked = false;
       if (document.getElementById('fechaCompraCustom')) document.getElementById('fechaCompraCustom').value = '';
       if (document.getElementById('horaCompraCustom')) document.getElementById('horaCompraCustom').value = '';
       renderCarritoCompra();
@@ -763,7 +859,7 @@ function guardarCompraDetallada() {
       mostrarToast('✅ Compra registrada', 'ok');
     })
     .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
-    .registrarCompraDetallada(prov, carritoCompra, sumar, trans, fechaCustom, horaCustom);
+    .registrarCompraDetallada(prov, carritoCompra, sumar, trans, fechaCustom, horaCustom, isvMonto);
 }
 
 function toggleAcordeonAlertasStock() {
@@ -845,7 +941,7 @@ function renderPedidosGenerales() {
     <tr>
       <td style="white-space:nowrap;">${escHtml(c.fechaLatam)}<br><small style="opacity:0.7;">${escHtml(c.hora || '')}</small></td>
       <td><strong>${escHtml(c.proveedor)}</strong></td>
-      <td>${c.cantidad}x ${escHtml(c.producto)}${c.transporte ? `<br><small style="opacity:0.7;">+ Flete L ${Number(c.transporte).toFixed(2)}</small>` : ''}</td>
+      <td>${c.cantidad}x ${escHtml(c.producto)}${c.transporte ? `<br><small style="opacity:0.7;">+ Flete/ISV L ${Number(c.transporte).toFixed(2)}</small>` : ''}</td>
       <td style="color:var(--peligro); font-weight:700;">L ${((Number(c.costoTotal) || 0) + (Number(c.transporte) || 0)).toFixed(2)}</td>
       <td style="white-space:nowrap;">
         <button type="button" class="btn-edit-prod-card" title="Editar fecha" onclick="abrirModalEditarFechaHora('compra', '${c.fila}', '${escHtml(c.fechaIso)}', '${escHtml(c.hora || '')}')">✏️</button>

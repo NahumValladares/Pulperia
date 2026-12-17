@@ -100,7 +100,11 @@
   </button>
   <button class="nav-btn" id="btn_p2" onclick="cambiarPagina('p2')"><span class="nav-ico">💵</span><span>Caja</span></button>
   <button class="nav-btn" id="btn_p3" onclick="cambiarPagina('p3')"><span class="nav-ico">📦</span><span>Productos</span></button>
-  <button class="nav-btn" id="btn_p5" onclick="cambiarPagina('p5')"><span class="nav-ico">🚚</span><span>Proveedores</span></button>
+  <button class="nav-btn" id="btn_p5" onclick="cambiarPagina('p5')" style="position:relative;">
+    <span class="nav-ico">🚚</span>
+    <span>Proveedores</span>
+    <span id="badgeCompraNav" class="badge-nav-carrito">0</span>
+  </button>
   <button class="nav-btn" id="btn_p4" onclick="cambiarPagina('p4')"><span class="nav-ico">📅</span><span>Historial</span></button>
   <button class="nav-btn" id="btn_p6" onclick="cambiarPagina('p6')"><span class="nav-ico">📊</span><span>Resumen</span></button>
 </nav>
@@ -459,13 +463,26 @@
           <div class="field" style="flex:3; min-width:210px;">
             <label for="busquedaProdCompra">Producto Comprado</label>
             <div class="input-clear-wrap">
-              <input type="text" id="busquedaProdCompra" placeholder="Buscar en catálogo o escribir producto nuevo..." autocomplete="off" oninput="alEscribirProdCompra()" onfocus="filtrarSugerenciasCompra()">
+              <input type="text" id="busquedaProdCompra" placeholder="Buscar en catálogo o escribir producto nuevo..." autocomplete="off"
+                     oninput="alEscribirProdCompra()" onfocus="filtrarSugerenciasCompra()" onkeydown="teclaEnBuscadorCompra(event)">
               <button type="button" id="clearProdCompra" class="btn-clear" onclick="limpiarProdCompra()" title="Limpiar">✕</button>
             </div>
             <div id="sugerenciasCompra" class="resultados-busqueda"></div>
           </div>
-          <div class="field" style="max-width:95px;"><label for="cantCompra">Cant.</label><input type="number" inputmode="numeric" id="cantCompra" value="1" min="1"></div>
-          <div class="field" style="max-width:130px;"><label for="costoTotalCompra">Costo Total (L)</label><input type="number" inputmode="decimal" id="costoTotalCompra" placeholder="0" min="0" step="any"></div>
+          <div class="field" style="max-width:95px;">
+            <label for="cantCompra">Cant.</label>
+            <input type="number" inputmode="numeric" id="cantCompra" value="1" min="1" onkeydown="teclaEnCantidadCompra(event)">
+          </div>
+          <div class="field" style="max-width:130px;">
+            <label for="costoTotalCompra">Costo Total (L)</label>
+            <input type="number" inputmode="decimal" id="costoTotalCompra" placeholder="0" min="0" step="any" onkeydown="teclaEnCostoCompra(event)">
+          </div>
+          <div class="field" style="flex:0 0 auto; min-width:115px;">
+            <label for="esRegaloCompra" style="display:flex; align-items:center; gap:6px; height:46px; cursor:pointer; user-select:none; margin:0;">
+              <input type="checkbox" id="esRegaloCompra" onchange="alToggleRegaloCompra()" style="width:18px; height:18px;">
+              <span>🎁 Regalo</span>
+            </label>
+          </div>
           <button type="button" class="btn btn-primario" onclick="agregarItemCompra()">+ Agregar</button>
         </div>
         <div class="table-wrap" style="margin-top:14px;">
@@ -475,7 +492,20 @@
           </table>
         </div>
         <div class="row" style="margin-top:12px;">
-          <div class="field" style="max-width:240px;"><label for="transporteCompra">🚚 Transporte / Flete (L)</label><input type="number" inputmode="numeric" id="transporteCompra" placeholder="0" min="0" value="0" oninput="recalcularTotalCompraUI()"></div>
+          <div class="field" style="max-width:220px;">
+            <label for="transporteCompra">🚚 Transporte / Flete (L)</label>
+            <input type="number" inputmode="decimal" id="transporteCompra" placeholder="0" min="0" value="0" oninput="recalcularTotalCompraUI()">
+          </div>
+          <div class="field" style="flex:0 0 auto; min-width:190px;">
+            <label for="chkIsvCompra" style="display:flex; align-items:center; gap:8px; height:46px; cursor:pointer; user-select:none; margin:0;">
+              <input type="checkbox" id="chkIsvCompra" onchange="recalcularTotalCompraUI()" style="width:18px; height:18px;">
+              <span>🧾 Sumar ISV 15%</span>
+            </label>
+          </div>
+          <div class="field" style="max-width:150px;">
+            <label>ISV 15% (L)</label>
+            <div id="isvMontoCompraTxt" class="precio-readonly-box">L 0.00</div>
+          </div>
         </div>
         <div class="total-bar">
           <div><span style="font-size:0.85rem; opacity:0.75;">TOTAL DE ESTA COMPRA (INCL. TRANSPORTE)</span><div class="total-amount" id="totalCarritoCompra" style="color:var(--peligro);">L 0</div></div>

@@ -42,6 +42,11 @@ function fmtL(n) {
   return 'L ' + Math.round(Number(n) || 0).toLocaleString('en-US');
 }
 
+function fmtLDec(n) {
+  const val = Number(n) || 0;
+  return 'L ' + val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 function hayEdicionActivaUsuario() {
   return filaEditandoProd !== null || cajaTieneCambios || document.querySelectorAll('.prod-card.editando').length > 0;
 }
@@ -828,14 +833,82 @@ function renderCajaYBancos() {
     <td style="color:${m.tipo === 'Retiro' ? 'var(--peligro)' : 'var(--color-efectivo)'}; font-weight:700;">${m.tipo === 'Retiro' ? '-' : '+'}${fmtL(m.monto)}</td>
   </tr>`).join('') : '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin movimientos bancarios.</td></tr>';
 
-  document.getElementById('totalComprasHoyLabel').textContent = 'Hoy: ' + fmtL(DATOS.comprasHoy);
+  // Compras del día agrupadas con detalle desplegable (igual que Fiados / Ventas)
   const compHoy = (DATOS.compras || []).filter(c => c.fechaIso === DATOS.hoyIso);
+  const gruposComp = new Map();
+  compHoy.forEach(c => {
+    const k = c.grupoId || `COMP_${c.fila}`;
+    if (!gruposComp.has(k)) {
+      gruposComp.set(k, {
+        grupoId: k,
+        proveedor: c.proveedor || 'General',
+        hora: c.hora || '',
+        subtotal: 0,
+        transporte: 0,
+        isv: 0,
+        items: []
+      });
+    }
+    const g = gruposComp.get(k);
+    g.subtotal += Number(c.costoTotal) || 0;
+    g.transporte += Number(c.transporte) || 0;
+    g.isv += Number(c.isv) || 0;
+    g.items.push(c);
+  });
+
+  const listaGrupos = Array.from(gruposComp.values());
+  const totalCompHoy = listaGrupos.reduce((acc, g) => acc + g.subtotal + g.transporte + g.isv, 0);
+  document.getElementById('totalComprasHoyLabel').textContent = 'Hoy: ' + fmtLDec(totalCompHoy);
+
   const tbComp = document.getElementById('tablaComprasCaja');
-  tbComp.innerHTML = compHoy.length ? compHoy.map(c => `<tr>
-    <td><strong>${escHtml(c.producto)}</strong><br><small style="opacity:0.7;">${escHtml(c.proveedor)}</small></td>
-    <td style="color:var(--peligro); font-weight:700;">-${fmtL(c.costoTotal + (c.transporte || 0))}</td>
-    <td><button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${c.fila})">✕</button></td>
-  </tr>`).join('') : '<tr><td colspan="3" style="text-align:center; opacity:0.6;">Sin compras hoy.</td></tr>';
+  tbComp.innerHTML = listaGrupos.length ? listaGrupos.map((g, idx) => {
+    const detId = `det_comp_${idx}`;
+    const totalGrupo = g.subtotal + g.transporte + g.isv;
+    const esGrupo = g.items.length > 1;
+    const filasJson = JSON.stringify(g.items.map(it => it.fila));
+    const extras = [];
+    if (g.transporte > 0) extras.push(`Flete: ${fmtLDec(g.transporte)}`);
+    if (g.isv > 0) extras.push(`ISV 15%: ${fmtLDec(g.isv)}`);
+    const extrasTxt = extras.length ? ` · ${extras.join(' · ')}` : '';
+
+    return `
+      <tr style="cursor:pointer;" onclick="toggleDetalleGrupo('${detId}')">
+        <td>
+          <strong>${escHtml(g.proveedor)}</strong>
+          <br><small style="opacity:0.8;">${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}${extrasTxt} ▾</small>
+        </td>
+        <td style="color:var(--peligro); font-weight:700; white-space:nowrap;">-${fmtLDec(totalGrupo)}</td>
+        <td onclick="event.stopPropagation()">
+          ${esGrupo
+            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">Detalle ▾</button>`
+            : `<button type="button" class="btn btn-peligro btn-sm" onclick='eliminarGrupoComprasCaja(${filasJson})' title="Eliminar">✕</button>`}
+        </td>
+      </tr>
+      <tr id="${detId}" class="fila-detalle-hist" style="display:none;">
+        <td colspan="3">
+          <div class="detalle-hist-box">
+            <div class="detalle-hist-titulo">
+              <span>${escHtml(g.proveedor)}${g.hora ? ' (' + escHtml(g.hora) + ')' : ''}</span>
+              ${esGrupo ? `<button type="button" class="btn btn-peligro btn-sm" onclick='eliminarGrupoComprasCaja(${filasJson})'>✕ Eliminar todo</button>` : ''}
+            </div>
+            ${g.items.map(it => `<div class="detalle-hist-item">
+              <span>${it.cantidad}x ${escHtml(it.producto)} (${fmtLDec(it.costoUnitario)})</span>
+              <span style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                <strong>${fmtLDec(it.costoTotal)}</strong>
+                <button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${it.fila})" title="Eliminar producto">✕</button>
+              </span>
+            </div>`).join('')}
+            ${g.transporte > 0 ? `<div class="detalle-hist-item" style="opacity:0.85;"><span>Transporte / Flete</span><strong>${fmtLDec(g.transporte)}</strong></div>` : ''}
+            ${g.isv > 0 ? `<div class="detalle-hist-item" style="opacity:0.85;"><span>ISV 15%</span><strong>${fmtLDec(g.isv)}</strong></div>` : ''}
+            <div class="detalle-hist-item" style="border-top:1px solid rgba(255,255,255,0.1); padding-top:6px;">
+              <strong>Total compra</strong>
+              <strong style="color:var(--peligro);">-${fmtLDec(totalGrupo)}</strong>
+            </div>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('') : '<tr><td colspan="3" style="text-align:center; opacity:0.6;">Sin compras hoy.</td></tr>';
 }
 
 function recalcularCajaEnVivo() {
@@ -863,19 +936,19 @@ function recalcularCajaEnVivo() {
   const diff = totAct - esperado;
 
   document.getElementById('cuadreInicial').textContent = fmtL(totIni);
-  document.getElementById('cuadreVentasEf').textContent = (movNetos >= 0 ? '+' : '') + fmtL(movNetos);
-  document.getElementById('cuadreEsperado').textContent = fmtL(esperado);
+  document.getElementById('cuadreVentasEf').textContent = (movNetos >= 0 ? '+' : '') + fmtLDec(movNetos);
+  document.getElementById('cuadreEsperado').textContent = fmtLDec(esperado);
 
   const msg = document.getElementById('mensajeCuadre');
-  if (diff === 0) {
+  if (Math.abs(diff) < 0.01) {
     msg.className = 'alerta-cuadre ok';
     msg.textContent = '✅ ¡Cuadre exacto! No falta ni sobra dinero.';
   } else if (diff > 0) {
     msg.className = 'alerta-cuadre ok';
-    msg.textContent = `ℹ️ Sobran ${fmtL(diff)} respecto a lo esperado.`;
+    msg.textContent = `ℹ️ Sobran ${fmtLDec(diff)} respecto a lo esperado.`;
   } else {
     msg.className = 'alerta-cuadre diff';
-    msg.textContent = `⚠️ Faltan ${fmtL(Math.abs(diff))} en caja.`;
+    msg.textContent = `⚠️ Faltan ${fmtLDec(Math.abs(diff))} en caja.`;
   }
 }
 
@@ -969,6 +1042,17 @@ function eliminarCompraCaja(id) {
     .withSuccessHandler(data => { aplicarDatos(data); mostrarToast('Compra eliminada', 'warn'); })
     .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
     .eliminarCompra(id);
+}
+
+function eliminarGrupoComprasCaja(filas) {
+  const msg = filas.length > 1
+    ? `¿Eliminar toda esta compra (${filas.length} productos)?`
+    : '¿Eliminar esta compra?';
+  if (!confirm(msg)) return;
+  google.script.run
+    .withSuccessHandler(data => { aplicarDatos(data); mostrarToast('Compra eliminada', 'warn'); })
+    .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
+    .eliminarGrupoCompras(filas);
 }
 
 /* ==================== PÁGINA 4: HISTORIAL (AGRUPADO POR PRODUCTO) ==================== */

@@ -28,6 +28,107 @@ function normTxt(t) {
   return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 }
 
+function r2(n) {
+  return Number((Number(n) || 0).toFixed(2));
+}
+
+/* ==================== MODAL DE REDONDEO DE COMPRA ==================== */
+function preguntarRedondeoCompra(totalExacto) {
+  return new Promise(resolve => {
+    const arriba = Math.ceil(totalExacto);
+    const abajo = Math.floor(totalExacto);
+    const difArriba = (arriba - totalExacto).toFixed(2);
+    const difAbajo = (totalExacto - abajo).toFixed(2);
+
+    const prev = document.getElementById('modalRedondeoCompraOverlay');
+    if (prev) prev.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'modalRedondeoCompraOverlay';
+    overlay.style.cssText = [
+      'position:fixed', 'inset:0', 'z-index:10000',
+      'background:rgba(10,12,18,0.78)', 'backdrop-filter:blur(4px)',
+      'display:flex', 'align-items:center', 'justify-content:center',
+      'padding:16px'
+    ].join(';');
+
+    overlay.innerHTML = `
+      <div style="
+        width:100%; max-width:360px;
+        background:#1c212b; color:#f1f5f9;
+        border:1px solid #2a3140; border-radius:16px;
+        padding:20px; box-shadow:0 20px 50px rgba(0,0,0,0.55);
+        font-family:system-ui,-apple-system,sans-serif;
+      ">
+        <div style="font-size:1.08rem; font-weight:700; margin-bottom:6px; text-align:center;">
+          Total con centavos
+        </div>
+        <div style="font-size:1.65rem; font-weight:800; color:#7c8ff5; text-align:center; margin-bottom:8px;">
+          L ${totalExacto.toFixed(2)}
+        </div>
+        <div style="font-size:0.86rem; color:#94a3b8; text-align:center; margin-bottom:16px;">
+          ¿Cómo deseas registrarlo en Caja?
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <button type="button" data-op="arriba" style="
+            width:100%; padding:13px 14px; border-radius:12px;
+            border:1px solid #7c8ff5; background:#242c44; color:#ffffff;
+            font-size:0.96rem; font-weight:700; cursor:pointer;
+            display:flex; justify-content:space-between; align-items:center;
+          ">
+            <span>⬆️ Redondear arriba</span>
+            <span>L ${arriba.toFixed(2)} <small style="color:#a5b4fc;">(+${difArriba})</small></span>
+          </button>
+
+          <button type="button" data-op="abajo" style="
+            width:100%; padding:13px 14px; border-radius:12px;
+            border:1px solid #2a3140; background:#12151c; color:#f1f5f9;
+            font-size:0.96rem; font-weight:700; cursor:pointer;
+            display:flex; justify-content:space-between; align-items:center;
+          ">
+            <span>⬇️ Redondear abajo</span>
+            <span>L ${abajo.toFixed(2)} <small style="color:#94a3b8;">(-${difAbajo})</small></span>
+          </button>
+
+          <button type="button" data-op="exacto" style="
+            width:100%; padding:12px 14px; border-radius:12px;
+            border:1px solid #2a3140; background:#12151c; color:#cbd5e1;
+            font-size:0.92rem; font-weight:600; cursor:pointer;
+            display:flex; justify-content:space-between; align-items:center;
+          ">
+            <span>🎯 Dejar exacto</span>
+            <span>L ${totalExacto.toFixed(2)}</span>
+          </button>
+        </div>
+
+        <button type="button" data-op="cancelar" style="
+          width:100%; margin-top:12px; padding:9px;
+          background:transparent; border:none; color:#f87171;
+          font-size:0.88rem; font-weight:600; cursor:pointer;
+        ">
+          Cancelar registro
+        </button>
+      </div>
+    `;
+
+    const cerrar = val => {
+      overlay.remove();
+      resolve(val);
+    };
+
+    overlay.querySelectorAll('button[data-op]').forEach(btn => {
+      btn.addEventListener('click', () => cerrar(btn.dataset.op));
+    });
+
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay) cerrar('cancelar');
+    });
+
+    document.body.appendChild(overlay);
+  });
+}
+
 /* ==================== AUTENTICACIÓN (LOGIN / LOGOUT) ==================== */
 async function iniciarSesionApp() {
   let email = document.getElementById('loginEmail').value.trim();
@@ -116,15 +217,18 @@ async function obtenerDatosInicialesSupabase() {
   const billetesIniciales = denoms.map(v => ({ valor: v, cantidad: Number(mapaCaja.get(v)?.cantidad_inicial || 0) }));
   const cajaInicial = billetesIniciales.reduce((acc, b) => acc + (b.valor * b.cantidad), 0);
 
-  // Compras
+  // Compras (conservando 2 decimales y separando ISV si existe columna)
   let totalCompras = 0;
   let comprasHoy = 0;
   const ultimosCostos = {};
   const compras = (resComp.data || []).map(c => {
     const fIso = String(c.fecha || '').slice(0, 10);
-    const desembolso = Math.round(Number(c.costo_total) || 0) + Math.round(Number(c.transporte) || 0);
-    totalCompras += desembolso;
-    if (fIso === hoyIso) comprasHoy += desembolso;
+    const costoTot = r2(c.costo_total);
+    const transp = r2(c.transporte);
+    const isv = r2(c.isv);
+    const desembolso = r2(costoTot + transp + isv);
+    totalCompras = r2(totalCompras + desembolso);
+    if (fIso === hoyIso) comprasHoy = r2(comprasHoy + desembolso);
     if (c.producto && Number(c.costo_unitario) > 0 && !ultimosCostos[c.producto.toLowerCase()]) {
       ultimosCostos[c.producto.toLowerCase()] = { costoUnitario: Number(c.costo_unitario), proveedor: c.proveedor || 'General' };
     }
@@ -136,12 +240,13 @@ async function obtenerDatosInicialesSupabase() {
       proveedor: c.proveedor || 'General',
       producto: c.producto || '',
       cantidad: Math.max(1, Number(c.cantidad) || 1),
-      costoUnitario: Number(c.costo_unitario) || 0,
-      costoTotal: Math.round(Number(c.costo_total) || 0),
+      costoUnitario: r2(c.costo_unitario),
+      costoTotal: costoTot,
       precioVenta: Math.round(Number(c.precio_venta) || 0),
       margen: c.margen,
       sumoStock: Boolean(c.sumo_stock),
-      transporte: Math.round(Number(c.transporte) || 0),
+      transporte: transp,
+      isv: isv,
       grupoId: c.grupo_id || `COMP_${c.id}`
     };
   });
@@ -261,7 +366,9 @@ async function sbRegistrarVenta(items, metodo, clienteFiado, fechaCustom = null,
     total += subtotal; resumen.push(`${cant}x ${it.nombre}`);
     return { fecha, hora, categoria: it.categoria || 'General', producto: it.nombre, cantidad: cant, precio, subtotal, metodo, grupo_id: grupoId };
   });
-  await sb.from('ventas').insert(filas);
+  const { error: errVta } = await sb.from('ventas').insert(filas);
+  if (errVta) throw new Error(errVta.message);
+
   for (const it of items) {
     const { data: prod } = await sb.from('productos').select('stock').eq('id', it.fila).single();
     if (prod) await sb.from('productos').update({ stock: Math.max(0, (Number(prod.stock) || 0) - Number(it.cantidad)) }).eq('id', it.fila);
@@ -315,25 +422,82 @@ async function sbRetirarBancoACero(nombreBanco) {
   return obtenerDatosInicialesSupabase();
 }
 
-async function sbRegistrarCompra(proveedor, items, sumar, transporte, fechaCustom = null, horaCustom = null) {
+async function sbRegistrarCompra(proveedor, items, sumar, transporte, fechaCustom = null, horaCustom = null, isvMonto = 0) {
   const fecha = fechaCustom || fechaHoyISO();
   const hora = horaCustom || horaAhoraLocal();
   const grupoId = `COMP_${Date.now()}`;
-  const filas = items.map((it, idx) => ({
-    fecha, hora, proveedor: proveedor || 'General', producto: it.nombre,
-    cantidad: Math.max(1, Number(it.cantidad) || 1),
-    costo_unitario: Number(((Number(it.costoTotal) || 0) / Math.max(1, Number(it.cantidad) || 1)).toFixed(2)),
-    costo_total: Math.round(Number(it.costoTotal) || 0),
-    precio_venta: Math.round(Number(it.precioVenta) || 0),
-    margen: it.margen, sumo_stock: Boolean(sumar && it.fila),
-    transporte: idx === 0 ? Math.round(Number(transporte) || 0) : 0, grupo_id: grupoId
-  }));
-  await sb.from('compras').insert(filas);
+  let extraTransporte = r2(transporte);
+  const extraIsv = r2(isvMonto);
+
+  // Calcular total exacto de la compra (productos + transporte + ISV)
+  const subtotalItems = items.reduce((acc, it) => acc + (it.esRegalo ? 0 : r2(it.costoTotal)), 0);
+  const totalExacto = r2(subtotalItems + extraTransporte + extraIsv);
+  const tieneCentavos = Math.abs(totalExacto - Math.round(totalExacto)) >= 0.005;
+
+  if (tieneCentavos) {
+    const arriba = Math.ceil(totalExacto);
+    const abajo = Math.floor(totalExacto);
+    const op = await preguntarRedondeoCompra(totalExacto);
+
+    if (op === 'cancelar') {
+      throw new Error('Registro de compra cancelado.');
+    } else if (op === 'arriba') {
+      const ajuste = r2(arriba - totalExacto); // ej: +0.14
+      extraTransporte = r2(extraTransporte + ajuste);
+    } else if (op === 'abajo') {
+      const ajuste = r2(abajo - totalExacto); // ej: -0.86
+      extraTransporte = r2(extraTransporte + ajuste);
+    }
+    // Si elige 'exacto', se guarda tal cual (ej: L 271.86)
+  }
+
+  const filas = items.map((it, idx) => {
+    const nomProd = it.producto || it.nombre || '';
+    const cant = Math.max(1, Number(it.cantidad) || 1);
+    const esRegalo = Boolean(it.esRegalo);
+    const costoTot = esRegalo ? 0 : r2(it.costoTotal);
+    const cu = esRegalo ? 0 : r2(costoTot / cant);
+    const pVenta = Math.round(Number(it.precioVenta) || 0);
+    const margen = (!esRegalo && pVenta > 0) ? Math.round(((pVenta - cu) / pVenta) * 100) : null;
+
+    return {
+      fecha,
+      hora,
+      proveedor: proveedor || 'General',
+      producto: esRegalo ? `${nomProd} (Regalo)` : nomProd,
+      cantidad: cant,
+      costo_unitario: cu,
+      costo_total: costoTot,
+      precio_venta: pVenta,
+      margen,
+      sumo_stock: Boolean(sumar && it.fila),
+      transporte: idx === 0 ? extraTransporte : 0,
+      isv: idx === 0 ? extraIsv : 0,
+      grupo_id: grupoId
+    };
+  });
+
+  // Insertar con columna `isv`; fallback si no existiera
+  let { error: errInsert } = await sb.from('compras').insert(filas);
+  if (errInsert && String(errInsert.message).toLowerCase().includes('isv')) {
+    const filasFallback = filas.map((f, idx) => {
+      const copy = { ...f };
+      delete copy.isv;
+      if (idx === 0) copy.transporte = r2(extraTransporte + extraIsv);
+      return copy;
+    });
+    const resFallback = await sb.from('compras').insert(filasFallback);
+    errInsert = resFallback.error;
+  }
+  if (errInsert) throw new Error('No se pudo guardar en historial de compras: ' + errInsert.message);
+
   if (sumar) {
     for (const it of items) {
       if (it.fila) {
         const { data: prod } = await sb.from('productos').select('stock').eq('id', it.fila).single();
-        if (prod) await sb.from('productos').update({ stock: (Number(prod.stock) || 0) + Number(it.cantidad) }).eq('id', it.fila);
+        if (prod) {
+          await sb.from('productos').update({ stock: (Number(prod.stock) || 0) + Number(it.cantidad) }).eq('id', it.fila);
+        }
       }
     }
   }
@@ -343,7 +507,8 @@ async function sbRegistrarCompra(proveedor, items, sumar, transporte, fechaCusto
 async function sbEliminarCompra(idComp) {
   const { data: c } = await sb.from('compras').select('*').eq('id', idComp).single();
   if (c && c.sumo_stock && c.producto) {
-    const { data: prod } = await sb.from('productos').select('id, stock').eq('nombre', c.producto).maybeSingle();
+    const nomLimpio = String(c.producto).replace(/\s*\(Regalo\)\s*$/i, '').trim();
+    const { data: prod } = await sb.from('productos').select('id, stock').eq('nombre', nomLimpio).maybeSingle();
     if (prod) await sb.from('productos').update({ stock: Math.max(0, (Number(prod.stock) || 0) - Number(c.cantidad)) }).eq('id', prod.id);
   }
   await sb.from('compras').delete().eq('id', idComp);
@@ -379,22 +544,37 @@ window.google = {
       api.registrarCompraDetallada = wrap(sbRegistrarCompra);
       api.eliminarCompra = wrap(sbEliminarCompra);
       api.eliminarGrupoCompras = wrap(async filas => { for (const f of filas) await sbEliminarCompra(f); return obtenerDatosInicialesSupabase(); });
-      api.agregarProducto = wrap(async (cat, pes, tab, nom, pre, cant) => {
-        await sb.from('productos').insert([{ categoria: cat, pestana: pes, tabla: tab, nombre: nom, precio: pre, stock: cant }]);
+
+      // Productos (aliases para ambos nombres de función)
+      const fnAgregarProd = async (cat, pes, tab, nom, pre, cant) => {
+        const { error } = await sb.from('productos').insert([{ categoria: cat, pestana: pes, tabla: tab, nombre: nom, precio: pre, stock: cant }]);
+        if (error) throw new Error(error.message);
         return obtenerDatosInicialesSupabase();
-      });
-      api.actualizarProducto = wrap(async (id, pre, cant) => {
-        await sb.from('productos').update({ precio: pre, stock: cant }).eq('id', id);
+      };
+      const fnActualizarProd = async (id, pre, cant) => {
+        const { error } = await sb.from('productos').update({ precio: pre, stock: cant }).eq('id', id);
+        if (error) throw new Error(error.message);
         return obtenerDatosInicialesSupabase();
-      });
-      api.editarDetallesProducto = wrap(async (id, cat, pes, tab, nom, pre, cant) => {
-        await sb.from('productos').update({ categoria: cat, pestana: pes, tabla: tab, nombre: nom, precio: pre, stock: cant }).eq('id', id);
+      };
+      const fnEditarProd = async (id, cat, pes, tab, nom, pre, cant) => {
+        const { error } = await sb.from('productos').update({ categoria: cat, pestana: pes, tabla: tab, nombre: nom, precio: pre, stock: cant }).eq('id', id);
+        if (error) throw new Error(error.message);
         return obtenerDatosInicialesSupabase();
-      });
+      };
+
+      api.agregarProducto = wrap(fnAgregarProd);
+      api.agregarProductoNuevo = wrap(fnAgregarProd);
+      api.actualizarProducto = wrap(fnActualizarProd);
+      api.actualizarProductoRapido = wrap(fnActualizarProd);
+      api.editarDetallesProducto = wrap(fnEditarProd);
+      api.editarProductoCompleto = wrap(fnEditarProd);
+
       api.eliminarProductoCatalogo = wrap(async id => {
-        await sb.from('productos').delete().eq('id', id);
+        const { error } = await sb.from('productos').delete().eq('id', id);
+        if (error) throw new Error(error.message);
         return obtenerDatosInicialesSupabase();
       });
+
       api.guardarProveedor = wrap(async (nombre, telefono, dias, notas) => {
         await sb.from('proveedores').upsert([{ nombre, telefono, dias, notas }], { onConflict: 'nombre' });
         return obtenerDatosInicialesSupabase();
@@ -407,6 +587,7 @@ window.google = {
       });
       api.marcarBuscadoSurtido = wrap(async id => { await sb.from('buscados').update({ estado: 'Surtido' }).eq('id', id); return obtenerDatosInicialesSupabase(); });
       api.eliminarBuscado = wrap(async id => { await sb.from('buscados').delete().eq('id', id); return obtenerDatosInicialesSupabase(); });
+      api.eliminarProductoBuscado = wrap(async id => { await sb.from('buscados').delete().eq('id', id); return obtenerDatosInicialesSupabase(); });
       api.cobrarFiado = wrap(async (id, abono) => {
         const { data: f } = await sb.from('fiados').select('*').eq('id', id).single();
         if (f) {
