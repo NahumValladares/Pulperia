@@ -1,0 +1,8 @@
+{
+  "name": "Pulpería - Inversiones Cáceres",
+  "short_name": "Pulpería POS",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#12151c",
+  "theme_color": "#667eea"
+}

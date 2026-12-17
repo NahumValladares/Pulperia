@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Pulpería - Ventas, Caja, Productos y Proveedores</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/estilos.css">
+  <!-- Librería oficial de Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+<!-- PANTALLA DE LOGIN (SEGURIDAD SUPABASE AUTH) -->
+<div id="loginOverlay" class="login-overlay">
+  <div class="login-card">
+    <h1>🛒 Pulpería POS</h1>
+    <p>Inicia sesión para acceder a tu inventario y ventas.</p>
+    <div class="field">
+      <label for="loginEmail">Correo</label>
+      <input type="email" id="loginEmail" placeholder="tu@correo.com" autocomplete="username">
+    </div>
+    <div class="field">
+      <label for="loginPassword">Contraseña</label>
+      <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password"
+             onkeydown="if(event.key==='Enter') iniciarSesionApp()">
+    </div>
+    <div id="loginError" style="color:var(--peligro); font-size:0.84rem; text-align:center; min-height:18px;"></div>
+    <button type="button" class="btn btn-primario" onclick="iniciarSesionApp()">Entrar</button>
+  </div>
+</div>
+
+<!-- NOTIFICACIONES TOAST NO BLOQUEANTES -->
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- PANEL LATERAL -->
+<div id="drawerBackdrop" class="drawer-backdrop" onclick="cerrarMenuLateral()"></div>
+<aside id="drawerPanel" class="drawer-panel">
+  <div class="drawer-header">
+    <h3>⚙️ Opciones</h3>
+    <button type="button" class="btn btn-sec btn-sm" onclick="cerrarMenuLateral()">✕</button>
+  </div>
+  <button type="button" class="drawer-item" onclick="alternarTema(); cerrarMenuLateral();">
+    <span class="ico" id="icoTemaMenu">🌙</span>
+    <div><span id="txtTemaMenu">Modo Oscuro</span><small>Cambiar apariencia visual</small></div>
+  </button>
+  <button type="button" class="drawer-item" onclick="sincronizarTodo(true); cerrarMenuLateral();">
+    <span class="ico">🔄</span>
+    <div><span>Refrescar Datos</span><small>Sincronizar con Supabase</small></div>
+  </button>
+  <button type="button" class="drawer-item" onclick="exportarRespaldoJSON(); cerrarMenuLateral();">
+    <span class="ico">💾</span>
+    <div><span>Exportar Respaldo (JSON)</span><small>Descargar copia de seguridad</small></div>
+  </button>
+  <button type="button" class="drawer-item" onclick="cerrarSesionApp(); cerrarMenuLateral();">
+    <span class="ico">🚪</span>
+    <div><span>Cerrar Sesión</span><small>Bloquear acceso en este equipo</small></div>
+  </button>
+</aside>
+
+<!-- BARRA SUPERIOR -->
+<header class="barra">
+  <div class="barra-titulo">
+    <span>🛒 Pulpería</span>
+    <span id="estadoSyncPill" class="sync-dot-only syncing" title="Cargando..."></span>
+  </div>
+  <nav class="nav-tabs">
+    <button class="nav-btn" id="btn_p1" onclick="cambiarPagina('p1')"><span class="nav-ico">🧾</span><span>Ventas</span></button>
+    <button class="nav-btn" id="btn_p2" onclick="cambiarPagina('p2')"><span class="nav-ico">💵</span><span>Caja</span></button>
+    <button class="nav-btn" id="btn_p3" onclick="cambiarPagina('p3')"><span class="nav-ico">📦</span><span>Productos</span></button>
+    <button class="nav-btn" id="btn_p4" onclick="cambiarPagina('p4')"><span class="nav-ico">📅</span><span>Historial</span></button>
+    <button class="nav-btn" id="btn_p5" onclick="cambiarPagina('p5')"><span class="nav-ico">🚚</span><span>Proveedores</span></button>
+    <button class="nav-btn" id="btn_p6" onclick="cambiarPagina('p6')"><span class="nav-ico">📊</span><span>Resumen</span></button>
+  </nav>
+  <button type="button" class="btn-menu-lateral" onclick="abrirMenuLateral()" title="Menú de opciones">☰</button>
+</header>
+
+<main class="contenedor">
+  <!-- ==================== PÁGINA 1: VENTAS ==================== -->
+  <section id="p1" class="pagina">
+    <div class="kpi-strip">
+      <div class="kpi-pill"><span>Ventas Hoy</span><strong id="kpiVentasHoy" style="color:var(--exito);">L 0</strong></div>
+      <div class="kpi-pill"><span>Transferencias</span><strong id="kpiTransfPendientes" style="color:var(--primario);">L 0</strong></div>
+      <div class="kpi-pill"><span>Fiados Pendientes</span><strong id="kpiFiadosPendientes" style="color:var(--alerta);">L 0</strong></div>
+    </div>
+
+    <div class="card">
+      <h2>Nueva Venta</h2>
+      <div class="atajos-hint">
+        <span><span class="kbd">Tab</span> Elegir</span>
+        <span><span class="kbd">Enter</span> Agregar / Pedir</span>
+        <span><span class="kbd">Esc</span> Limpiar</span>
+        <span><span class="kbd">G</span> Cobrar</span>
+      </div>
+      <div class="row">
+        <div class="field" style="flex:3; min-width: 210px;">
+          <label for="busquedaProd">Buscar Producto</label>
+          <div class="input-clear-wrap">
+            <input type="text" id="busquedaProd" placeholder="Escribe para buscar o pedir faltante..." autocomplete="off"
+                   oninput="alEscribirBusquedaVenta()" onfocus="filtrarSugerencias()" onkeydown="teclaEnBuscador(event)">
+            <button type="button" id="clearBusquedaProd" class="btn-clear" onclick="limpiarBusquedaVenta()" title="Limpiar">✕</button>
+          </div>
+          <div id="sugerencias" class="resultados-busqueda"></div>
+        </div>
+        <div class="field" style="max-width:95px;">
+          <label for="cantVenta">Cant.</label>
+          <input type="number" inputmode="numeric" id="cantVenta" value="1" min="1" oninput="alCambiarCantidadVenta()" onkeydown="teclaEnCantidad(event)">
+        </div>
+        <div class="field" style="max-width:115px;">
+          <label>Precio Unit.</label>
+          <div id="displayPrecioUnit" class="precio-readonly-box">L 0</div>
+        </div>
+        <button type="button" id="btnAgregarItem" class="btn btn-primario" onclick="accionBotonPrincipalVenta()">+ Agregar</button>
+      </div>
+
+      <!-- PANEL SUPERIOR DE COBRO -->
+      <div id="panelCobroSuperior" class="panel-cobro-superior">
+        <label>Método de Pago</label>
+        <div class="metodo-pago-bar" style="margin-top:6px;">
+          <button type="button" class="metodo-chip activo-efectivo" id="chipMetodoEfectivo" onclick="seleccionarMetodoPago('Efectivo')">💵 Efectivo</button>
+          <button type="button" class="metodo-chip" id="chipMetodoBAC" onclick="seleccionarMetodoPago('BAC')">🏦 BAC</button>
+          <button type="button" class="metodo-chip" id="chipMetodoAtlantida" onclick="seleccionarMetodoPago('Atlántida')">🏛️ Atlántida</button>
+          <button type="button" class="metodo-chip" id="chipMetodoFiado" onclick="seleccionarMetodoPago('Fiado')">📝 Fiado</button>
+        </div>
+
+        <div id="wrapCalculadoraVuelto" class="calc-vuelto-box">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+            <label for="inputPagaCon" style="margin:0;">💵 Cliente paga con:</label>
+            <div class="billetes-rapidos-bar" style="margin:0;">
+              <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido('exacto')">Exacto</button>
+              <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido(100)">L 100</button>
+              <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido(200)">L 200</button>
+              <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido(500)">L 500</button>
+            </div>
+          </div>
+          <div class="input-clear-wrap">
+            <input type="number" inputmode="numeric" id="inputPagaCon" placeholder="Monto recibido (opcional)" min="0" oninput="recalcularVuelto()">
+            <button type="button" id="clearPagaCon" class="btn-clear" onclick="limpiarPagaCon()" title="Limpiar">✕</button>
+          </div>
+          <div id="boxResultadoVuelto" class="vuelto-display" style="display:none;">
+            <span id="etiquetaVuelto" style="font-weight:700; font-size:0.9rem;">Vuelto a entregar:</span>
+            <span id="montoVuelto" class="vuelto-monto">L 0</span>
+          </div>
+        </div>
+
+        <div id="wrapClienteFiado" style="display:none; margin-top:12px;">
+          <label for="inputClienteFiado">Nombre del Cliente (Fiado)</label>
+          <input type="text" id="inputClienteFiado" list="dl-clientes-fiados" placeholder="Ej. Doña María, Juan Pérez..." autocomplete="off">
+          <datalist id="dl-clientes-fiados"></datalist>
+        </div>
+
+        <div class="panel-cobro-top">
+          <div>
+            <span style="font-size:0.82rem; opacity:0.75;">TOTAL A COBRAR</span>
+            <div class="total-amount" id="totalCarrito">L 0</div>
+          </div>
+          <button type="button" id="btnRegistrarVenta" class="btn btn-exito" onclick="guardarVenta()">✅ Registrar Venta (G)</button>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="margin-top:14px;">
+        <table>
+          <thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th><th></th></tr></thead>
+          <tbody id="tablaCarrito">
+            <tr><td colspan="5" style="text-align:center; opacity:0.6;">Busca un producto y agrégalo para cobrar.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h2 style="margin:0;">Ventas de Hoy (<span id="fechaHoyLabel"></span>)</h2>
+        <div style="display:flex; gap:10px; font-weight:700; font-size:0.88rem; flex-wrap:wrap;">
+          <span style="color:var(--exito);">Efectivo: <span id="resumenEfectivoHoy">L 0</span></span>
+          <span style="color:var(--primario);">Bancos: <span id="resumenBancosHoy">L 0</span></span>
+          <span style="color:#d97706;">Fiado: <span id="resumenFiadoHoy">L 0</span></span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Hora</th><th>Producto</th><th>Cant.</th><th>Método</th><th>Total</th><th></th></tr></thead>
+          <tbody id="tablaVentasHoy"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== PÁGINA 2: CAJA, BANCOS Y FIADOS ==================== -->
+  <section id="p2" class="pagina">
+    <div class="two-col">
+      <div class="card">
+        <h2>💵 Conteo de Efectivo en Caja</h2>
+
+        <div class="acordeon-caja-ini">
+          <div class="acordeon-header" onclick="toggleAcordeonCajaInicial()">
+            <span>💰 Caja Inicial del Día: <span id="resumenCajaInicialHeader" style="color:var(--primario);">L 0</span></span>
+            <span id="iconoAcordeonIni">▾</span>
+          </div>
+          <div id="cuerpoAcordeonIni" class="acordeon-body">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+              <p style="font-size:0.8rem; opacity:0.8; margin:0;">Billetes y monedas al abrir la pulpería:</p>
+              <button type="button" class="btn btn-sec btn-sm" onclick="limpiarCajaInicial()">🧹 Poner a L 0</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Denominación</th><th>Cant. Inicial</th><th>Total</th></tr></thead>
+                <tbody id="tablaBilletesIniciales"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+          <span style="font-weight:700; font-size:0.9rem;">Billetes en Caja Ahora</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sec btn-sm" onclick="copiarInicialACajaActual()">📋 Copiar Inicial</button>
+            <button type="button" class="btn btn-sec btn-sm" onclick="limpiarCajaActual()">🧹 Limpiar a 0</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Denominación</th><th>Cantidad</th><th>Total</th></tr></thead>
+            <tbody id="tablaBilletes"></tbody>
+          </table>
+        </div>
+        <div class="total-bar">
+          <div>
+            <span style="font-size:0.85rem; opacity:0.75;">EFECTIVO FÍSICO CONTADO</span>
+            <div class="total-amount" id="totalCaja">L 0</div>
+          </div>
+          <div class="row" style="width:auto; gap:8px;">
+            <button type="button" id="btnGuardarCaja" class="btn btn-primario" onclick="guardarCaja()">💾 Guardar Conteo</button>
+            <button type="button" id="btnCerrarDia" class="btn btn-exito" onclick="cerrarDiaCaja()">🔒 Cerrar Día</button>
+          </div>
+        </div>
+
+        <div class="cuadre-box">
+          <div style="font-weight:700; margin-bottom:8px; font-size:0.95rem;">📊 Cuadre de Efectivo del Día</div>
+          <div class="cuadre-grid">
+            <div class="cuadre-item"><span>Caja Inicial</span><strong id="cuadreInicial">L 0</strong></div>
+            <div class="cuadre-item"><span>Movimientos Hoy</span><strong id="cuadreVentasEf" style="color:var(--exito);">L 0</strong></div>
+            <div class="cuadre-item"><span>= Esperado en Caja</span><strong id="cuadreEsperado" style="color:var(--primario);">L 0</strong></div>
+          </div>
+          <div id="mensajeCuadre" class="alerta-cuadre ok">Ingresa tus billetes para verificar el cuadre.</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h2 style="margin:0;">📝 Cuentas por Cobrar (Fiados)</h2>
+            <span style="font-weight:800; color:#d97706; font-size:1.1rem;" id="totalFiadosCajaCard">L 0</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Cliente</th><th>Cuentas / Resumen</th><th>Total Debe</th><th></th></tr></thead>
+              <tbody id="tablaFiadosPendientes"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>🏦 Control de Bancos (Transferencias)</h2>
+          <div class="two-col" style="gap:10px; margin-bottom:12px;">
+            <div class="cuadre-item" style="border-color:#e11d48;">
+              <span style="color:#e11d48; font-weight:700;">BAC Credomatic</span>
+              <strong id="saldoBacTxt" style="font-size:1.3rem; margin:4px 0;">L 0</strong>
+              <button type="button" class="btn btn-peligro" style="width:100%; font-size:0.8rem;" onclick="retirarBanco('BAC')">Retirar a L 0</button>
+            </div>
+            <div class="cuadre-item" style="border-color:#0284c7;">
+              <span style="color:#0284c7; font-weight:700;">Banco Atlántida</span>
+              <strong id="saldoAtlantidaTxt" style="font-size:1.3rem; margin:4px 0;">L 0</strong>
+              <button type="button" class="btn btn-peligro" style="width:100%; font-size:0.8rem;" onclick="retirarBanco('Atlántida')">Retirar a L 0</button>
+            </div>
+          </div>
+          <div style="font-size:0.82rem; font-weight:700; opacity:0.75; margin-bottom:4px;">Últimos Movimientos Bancarios</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Banco</th><th>Detalle</th><th>Monto</th></tr></thead>
+              <tbody id="tablaMovimientosBancos"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <h2 style="margin:0;">🧾 Compras del Día</h2>
+            <span style="font-weight:700; color:var(--peligro);" id="totalComprasHoyLabel">Hoy: L 0</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Compra / Proveedor</th><th>Total</th><th></th></tr></thead>
+              <tbody id="tablaComprasCaja"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== PÁGINA 3: PRODUCTOS E INVENTARIO ==================== -->
+  <section id="p3" class="pagina">
+    <div class="card">
+      <h2>📦 Buscar en Catálogo / Editar Rápido</h2>
+      <div class="field">
+        <div class="input-clear-wrap">
+          <input type="text" id="busquedaCatalogo" placeholder="Escribe para resaltar en verde o filtrar el inventario..." oninput="alEscribirBusquedaCatalogo()" onfocus="filtrarSugerenciasCatalogo()">
+          <button type="button" id="clearBusquedaCatalogo" class="btn-clear" onclick="limpiarBusquedaCatalogo()" title="Limpiar">✕</button>
+        </div>
+        <div id="sugerenciasCatalogo" class="resultados-busqueda"></div>
+      </div>
+    </div>
+    <div id="vistaCarpetas"><div class="grid-listas" id="gridCategorias"></div></div>
+    <div id="vistaDetalleCategoria" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <button type="button" class="btn btn-sec" onclick="volverACategorias()">← Volver a Categorías</button>
+        <h2 id="tituloCategoriaActiva" style="color:var(--primario); margin:0;"></h2>
+      </div>
+      <div id="resumenCategoriaActiva" style="margin-bottom:12px;"></div>
+      <div id="contenedorPestanas" class="pestanas"></div>
+      <div id="contenedorTablasCategoria"></div>
+    </div>
+  </section>
+
+  <!-- ==================== PÁGINA 4: HISTORIAL ==================== -->
+  <section id="p4" class="pagina">
+    <div class="card">
+      <h2>📅 Historial de Ventas</h2>
+      <div class="pestanas">
+        <button type="button" class="pestana activa" id="tabHistDia" onclick="cambiarModoHistorial('dia')">Por Día</button>
+        <button type="button" class="pestana" id="tabHistSemana" onclick="cambiarModoHistorial('semana')">Por Semana</button>
+        <button type="button" class="pestana" id="tabHistMes" onclick="cambiarModoHistorial('mes')">Por Mes</button>
+      </div>
+      <div class="row" style="margin-bottom:14px;">
+        <div class="field" id="wrapFiltroDia"><label for="inputFiltroDia">Seleccionar Día</label><input type="date" id="inputFiltroDia" onchange="renderHistorialFiltrado()"></div>
+        <div class="field" id="wrapFiltroMes" style="display:none;"><label for="inputFiltroMes">Seleccionar Mes</label><input type="month" id="inputFiltroMes" onchange="renderHistorialFiltrado()"></div>
+      </div>
+      <div class="total-bar" style="margin-top:0; margin-bottom:14px;">
+        <div>
+          <span style="font-size:0.85rem; opacity:0.75;" id="etiquetaPeriodoHist">TOTAL DEL PERÍODO</span>
+          <div class="total-amount" id="totalHistorialPeriodo">L 0</div>
+          <div style="font-size:0.8rem; opacity:0.8; margin-top:4px; display:flex; gap:10px; flex-wrap:wrap;" id="desgloseMetodosHist"></div>
+        </div>
+        <span id="cantidadVentasPeriodo" style="font-weight:700; opacity:0.8;">0 ventas</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Fecha / Hora</th><th>Resumen</th><th>Método</th><th>Total</th><th></th></tr></thead>
+          <tbody id="tablaHistorialFiltrado"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== PÁGINA 5: PROVEEDORES ==================== -->
+  <section id="p5" class="pagina">
+    <div class="pestanas">
+      <button type="button" class="pestana activa" id="tabProvCompra" onclick="cambiarSubVistaProv('compra')">🛒 Registrar Compra</button>
+      <button type="button" class="pestana" id="tabProvPedidos" onclick="cambiarSubVistaProv('pedidos')">📋 Historial de Compras</button>
+      <button type="button" class="pestana" id="tabProvLista" onclick="cambiarSubVistaProv('lista')">🚚 Mis Proveedores</button>
+    </div>
+
+    <div id="subProvCompra">
+      <div class="card">
+        <h2>🛒 Registrar Compra a Proveedor</h2>
+        <label style="display:block; margin-bottom:6px;">Seleccionar Proveedor</label>
+        <div class="chips-prov-bar" id="chipsProveedoresCompra"></div>
+        <div class="row" style="margin-bottom:12px;">
+          <div class="field" style="flex:2;"><label for="inputProvCompra">Nombre del Proveedor</label><input type="text" id="inputProvCompra" placeholder="Ej. Coca-Cola, Diana..." autocomplete="off"></div>
+          <div class="field" style="flex:1; min-width:160px;">
+            <label for="checkSumarInventario">¿Sumar al inventario?</label>
+            <select id="checkSumarInventario"><option value="SI" selected>✅ Sí, sumar stock</option><option value="NO">📝 No, solo gasto</option></select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field" style="flex:3; min-width:210px;">
+            <label for="busquedaProdCompra">Producto Comprado</label>
+            <div class="input-clear-wrap">
+              <input type="text" id="busquedaProdCompra" placeholder="Busca en catálogo o escribe uno nuevo..." autocomplete="off" oninput="alEscribirProdCompra()" onfocus="filtrarSugerenciasCompra()">
+              <button type="button" id="clearProdCompra" class="btn-clear" onclick="limpiarProdCompra()" title="Limpiar">✕</button>
+            </div>
+            <div id="sugerenciasCompra" class="resultados-busqueda"></div>
+          </div>
+          <div class="field" style="max-width:95px;"><label for="cantCompra">Cant.</label><input type="number" inputmode="numeric" id="cantCompra" value="1" min="1"></div>
+          <div class="field" style="max-width:130px;"><label for="costoTotalCompra">Costo Total (L)</label><input type="number" inputmode="decimal" id="costoTotalCompra" placeholder="0" min="0" step="any"></div>
+          <button type="button" class="btn btn-primario" onclick="agregarItemCompra()">+ Agregar</button>
+        </div>
+        <div class="table-wrap" style="margin-top:14px;">
+          <table>
+            <thead><tr><th>Producto</th><th>Cant.</th><th>Costo Unit.</th><th>Total</th><th>Margen Est.</th><th></th></tr></thead>
+            <tbody id="tablaCarritoCompra"><tr><td colspan="6" style="text-align:center; opacity:0.6;">Agrega productos para armar la compra.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="row" style="margin-top:12px;">
+          <div class="field" style="max-width:240px;"><label for="transporteCompra">🚚 Transporte / Flete (L)</label><input type="number" inputmode="numeric" id="transporteCompra" placeholder="0" min="0" value="0" oninput="recalcularTotalCompraUI()"></div>
+        </div>
+        <div class="total-bar">
+          <div><span style="font-size:0.85rem; opacity:0.75;">TOTAL DE ESTA COMPRA (INCL. TRANSPORTE)</span><div class="total-amount" id="totalCarritoCompra" style="color:var(--peligro);">L 0</div></div>
+          <button type="button" class="btn btn-exito" onclick="guardarCompraDetallada()">💾 Guardar Compra</button>
+        </div>
+      </div>
+
+      <div class="acordeon-inv-cat">
+        <div class="acordeon-inv-header" onclick="toggleAcordeonAlertasStock()">
+          <span>⚠️ Alerta de Stock Bajo / Agotados <span id="badgeContadorAlertas" style="color:var(--peligro); margin-left:6px;">(0)</span></span>
+          <span id="iconoAcordeonAlertas">▾</span>
+        </div>
+        <div id="cuerpoAcordeonAlertas" class="acordeon-inv-body">
+          <div class="table-wrap"><table><thead><tr><th>Producto</th><th>Categoría</th><th>Stock</th><th></th></tr></thead><tbody id="tablaAlertasStock"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="subProvPedidos" style="display:none;">
+      <div class="card">
+        <h2>📋 Historial de Compras</h2>
+        <div class="pestanas">
+          <button type="button" class="pestana activa" id="tabPedDia" onclick="cambiarModoPedidos('dia')">Por Día</button>
+          <button type="button" class="pestana" id="tabPedSemana" onclick="cambiarModoPedidos('semana')">Por Semana</button>
+          <button type="button" class="pestana" id="tabPedMes" onclick="cambiarModoPedidos('mes')">Por Mes</button>
+          <button type="button" class="pestana" id="tabPedTodos" onclick="cambiarModoPedidos('todos')">Todos</button>
+        </div>
+        <div class="row" style="margin-bottom:14px;">
+          <div class="field" id="wrapPedDia"><label for="inputPedDia">Día</label><input type="date" id="inputPedDia" onchange="renderPedidosGenerales()"></div>
+          <div class="field" id="wrapPedProv"><label for="filtroProvPedidos">Proveedor</label><select id="filtroProvPedidos" onchange="renderPedidosGenerales()"><option value="">Todos los proveedores</option></select></div>
+        </div>
+        <div class="total-bar" style="margin-top:0; margin-bottom:14px;">
+          <div><span style="font-size:0.85rem; opacity:0.75;">TOTAL INVERTIDO EN EL PERÍODO</span><div class="total-amount" id="totalPedidosFiltrados" style="color:var(--peligro);">L 0</div></div>
+          <span id="cantPedidosFiltrados" style="font-weight:700; opacity:0.8;">0 compras</span>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Fecha / Hora</th><th>Proveedor</th><th>Resumen</th><th>Total</th><th></th></tr></thead><tbody id="tablaPedidosGenerales"></tbody></table></div>
+      </div>
+    </div>
+
+    <div id="subProvLista" style="display:none;">
+      <div class="acordeon-inv-cat">
+        <div class="acordeon-inv-header" onclick="toggleAcordeonNuevoProv()"><span>➕ Agregar / Actualizar Proveedor</span><span id="iconoAcordeonNuevoProv">▾</span></div>
+        <div id="cuerpoAcordeonNuevoProv" class="acordeon-inv-body">
+          <div class="row">
+            <div class="field"><label for="provNombre">Nombre</label><input type="text" id="provNombre" placeholder="Ej. Pepsi"></div>
+            <div class="field"><label for="provTel">Teléfono / WhatsApp</label><input type="tel" id="provTel" placeholder="Ej. 9988-7766"></div>
+            <div class="field"><label for="provDias">Días de Visita</label><input type="text" id="provDias" placeholder="Ej. Lunes y Jueves"></div>
+            <button type="button" class="btn btn-primario" onclick="crearProveedor()">💾 Guardar</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+          <h2 style="margin:0;">🚚 Mis Proveedores</h2>
+          <span id="contadorProveedoresLabel" style="font-size:0.82rem; font-weight:700; opacity:0.75;">0 registrados</span>
+        </div>
+        <div class="grid-listas" id="gridProveedores"></div>
+      </div>
+      <div class="card" id="detalleProveedorCard" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div><h2 id="tituloProveedorDetalle" style="margin:0;">Proveedor</h2><span id="metaProveedorDetalle" style="font-size:0.85rem; opacity:0.78;"></span></div>
+          <button type="button" class="btn btn-sec btn-sm" onclick="cerrarDetalleProveedor()">Cerrar ✕</button>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Producto</th><th>Cant.</th><th>Costo Unit.</th><th>Total</th></tr></thead><tbody id="tablaComprasProveedor"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== PÁGINA 6: GANANCIA Y MÉTRICAS ==================== -->
+  <section id="p6" class="pagina">
+    <div class="card">
+      <h2>📈 Ganancia Neta y Estadísticas</h2>
+      <div class="pestanas">
+        <button type="button" class="pestana activa" id="tabStatHoy" onclick="cambiarPeriodoEstadisticas('hoy')">Hoy</button>
+        <button type="button" class="pestana" id="tabStatSemana" onclick="cambiarPeriodoEstadisticas('semana')">Últimos 7 días</button>
+        <button type="button" class="pestana" id="tabStatMes" onclick="cambiarPeriodoEstadisticas('mes')">Este Mes</button>
+        <button type="button" class="pestana" id="tabStatTodo" onclick="cambiarPeriodoEstadisticas('todo')">Todo</button>
+      </div>
+      <div class="kpi-strip-4">
+        <div class="kpi-pill"><span>Ventas Totales</span><strong id="statVentasTot" style="color:var(--primario);">L 0</strong><small id="statCantVentas">0 transacciones</small></div>
+        <div class="kpi-pill"><span>Costo Mercadería</span><strong id="statCostoMerc">L 0</strong><small>Costo de lo vendido</small></div>
+        <div class="kpi-pill"><span>Ganancia Neta Est.</span><strong id="statGananciaNeta" style="color:var(--exito);">L 0</strong><small id="statMargenProm">Margen: 0%</small></div>
+        <div class="kpi-pill"><span>Compras / Inversión</span><strong id="statComprasTot" style="color:var(--peligro);">L 0</strong><small id="statFlujoNeto">Flujo: L 0</small></div>
+      </div>
+      <div class="two-col">
+        <div><h3 style="font-size:1rem; color:var(--primario); margin-bottom:8px;">🏆 Más Vendidos (Top 8)</h3><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Uds.</th><th>Venta</th><th>Ganancia</th></tr></thead><tbody id="tablaTopProductos"></tbody></table></div></div>
+        <div><h3 style="font-size:1rem; color:var(--primario); margin-bottom:8px;">📂 Ventas por Categoría</h3><div class="table-wrap"><table><thead><tr><th>Categoría</th><th>Uds.</th><th>Total</th></tr></thead><tbody id="tablaVentasCategoria"></tbody></table></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- BOTÓN FLOTANTE CONTEXTUAL -->
+<button type="button" id="fabNuevoProducto" class="fab-nuevo-prod" onclick="abrirModalNuevoProducto()">+ Producto</button>
+
+<!-- MODAL NUEVO PRODUCTO -->
+<div id="modalNuevoProducto" class="modal-backdrop">
+  <div class="modal-box">
+    <div class="modal-header"><h2>➕ Nuevo Producto</h2></div>
+    <div class="modal-grid">
+      <div class="field"><label>Categoría</label><input type="text" id="npCat" list="dl-categorias" oninput="actualizarDatalistsModal()"></div>
+      <div class="field"><label>Pestaña</label><input type="text" id="npPes" list="dl-pestanas" oninput="actualizarDatalistsModal()"></div>
+      <div class="field"><label>Tabla / Subgrupo</label><input type="text" id="npTab" list="dl-tablas"></div>
+      <div class="field"><label>Nombre del Producto</label><input type="text" id="npNom"></div>
+      <div class="field"><label>Precio Venta (L)</label><input type="number" inputmode="numeric" id="npPre" min="0"></div>
+      <div class="field"><label>Stock Inicial</label><input type="number" inputmode="numeric" id="npCant" value="1" min="0"></div>
+    </div>
+    <datalist id="dl-categorias"></datalist><datalist id="dl-pestanas"></datalist><datalist id="dl-tablas"></datalist>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-sec" onclick="cerrarModalNuevoProducto()">Cancelar</button>
+      <button type="button" class="btn btn-exito" onclick="crearProducto()">💾 Guardar Producto</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL EDITAR PRODUCTO -->
+<div id="modalEditarProducto" class="modal-backdrop">
+  <div class="modal-box">
+    <div class="modal-header"><h2>✏️ Editar Producto</h2></div>
+    <input type="hidden" id="epFila">
+    <div class="modal-grid">
+      <div class="field"><label>Categoría</label><input type="text" id="epCat" list="dl-categorias"></div>
+      <div class="field"><label>Pestaña</label><input type="text" id="epPes" list="dl-pestanas"></div>
+      <div class="field"><label>Tabla / Subgrupo</label><input type="text" id="epTab" list="dl-tablas"></div>
+      <div class="field"><label>Nombre del Producto</label><input type="text" id="epNom"></div>
+      <div class="field"><label>Precio Venta (L)</label><input type="number" inputmode="numeric" id="epPre" min="0"></div>
+      <div class="field"><label>Stock</label><input type="number" inputmode="numeric" id="epCant" min="0"></div>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between;">
+      <button type="button" class="btn btn-peligro" onclick="eliminarProductoDesdeModal()">🗑️ Eliminar</button>
+      <div style="display:flex; gap:10px;">
+        <button type="button" class="btn btn-sec" onclick="cerrarModalEditarProducto()">Cancelar</button>
+        <button type="button" class="btn btn-exito" onclick="guardarEdicionProductoModal()">💾 Guardar Cambios</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SCRIPTS (EL ORDEN IMPORTA) -->
+<script src="js/config.js"></script>
+<script src="js/api_supabase.js"></script>
+<script src="js/ventas_caja.js"></script>
+<script src="js/productos_prov.js"></script>
+<script>
+  sb.auth.getSession().then(({ data }) => {
+    if (data && data.session) {
+      document.getElementById('loginOverlay').classList.add('oculto');
+      iniciarRealtimeSupabase();
+    }
+  });
+</script>
+</body>
+</html>
