@@ -170,6 +170,29 @@ body.oscuro .barra {
 }
 .nav-btn .nav-ico { font-size: 1rem; }
 
+/* Badge rojo de productos en carrito */
+.badge-nav-carrito {
+  display: none;
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--peligro);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.badge-nav-carrito.visible {
+  display: inline-flex;
+}
+
 .btn-menu-lateral {
   background: var(--celda-producto);
   border: 1px solid var(--borde);
@@ -539,6 +562,43 @@ input:focus, select:focus {
 .btn-sec:hover { border-color: var(--primario); color: var(--primario); }
 .btn-sm { min-height: 34px; padding: 5px 11px; font-size: 0.82rem; border-radius: 9px; }
 
+/* Botones - y + del carrito */
+.qty-control-carrito {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--celda-producto);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 2px 4px;
+}
+.qty-btn-carrito {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 7px;
+  background: var(--tarjeta);
+  color: var(--texto);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: background 0.15s, color 0.15s;
+}
+.qty-btn-carrito:hover {
+  background: var(--primario);
+  color: #fff;
+}
+.qty-val-carrito {
+  min-width: 20px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
 /* Hover rojo para botones de cerrar / salir / cancelar */
 .btn-cerrar-rojo:hover,
 .btn-sec.btn-cerrar-rojo:hover {
@@ -611,6 +671,41 @@ input:focus, select:focus {
   border-top: 1px solid var(--borde);
 }
 
+/* Acordeones compactos en panel de cobro */
+.acordeon-venta-opt {
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--tarjeta);
+  overflow: hidden;
+}
+.acordeon-venta-btn {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 13px;
+  background: transparent;
+  border: none;
+  color: var(--texto-sec);
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.acordeon-venta-btn:hover {
+  background: var(--primario-suave);
+  color: var(--texto);
+}
+.acordeon-venta-body {
+  display: none;
+  padding: 12px;
+  border-top: 1px solid var(--borde);
+}
+.acordeon-venta-body.abierto {
+  display: block;
+  animation: fadeInPag 0.16s ease;
+}
+
 .metodo-pago-bar {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -651,13 +746,6 @@ body:not(.oscuro) .badge-atl { color: #0284c7; }
 .badge-fiado { background: var(--alerta-suave); color: #fbbf24; }
 body:not(.oscuro) .badge-fiado { color: #b45309; }
 
-.calc-vuelto-box {
-  margin-top: 12px;
-  padding: 13px;
-  background: var(--tarjeta);
-  border: 1px solid var(--borde);
-  border-radius: var(--radio-sm);
-}
 .billetes-rapidos-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .chip-billete-rapido {
   min-height: 36px;
@@ -1113,7 +1201,6 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
    9. RESPONSIVE MÓVIL Y PANTALLAS PEQUEÑAS
    ========================================================================== */
 @media (min-width: 721px) {
-  /* En PC las pestañas quedan centradas en la barra superior */
   .nav-tabs {
     position: fixed;
     top: 10px;
@@ -1277,4 +1364,90 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
 #resumenFiadoHoy,
 .txt-fiado {
   color: var(--color-fiado) !important;
+}
+
+/* ==========================================================================
+   11. MEJORAS VISUALES PARA NUEVOS USUARIOS
+   ========================================================================== */
+/* Botón Cerrar Sesión: mismo fondo/texto que los demás, borde rojo; hover relleno rojo y letras blancas */
+.drawer-item-peligro {
+  border-color: var(--peligro);
+  background: var(--celda-producto);
+  color: var(--texto);
+}
+.drawer-item-peligro small {
+  color: var(--texto-sec);
+  opacity: 1;
+}
+.drawer-item-peligro:hover {
+  border-color: var(--peligro);
+  background: var(--peligro);
+  color: #fff;
+}
+.drawer-item-peligro:hover small {
+  color: #fff;
+  opacity: 0.92;
+}
+
+/* Etiqueta "En vivo" en Ventas de Hoy */
+.badge-en-vivo {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--exito-suave);
+  color: var(--exito);
+}
+
+/* Resalte sutil para alerta de stock bajo / agotados */
+.acordeon-inv-cat.tiene-alertas {
+  border-color: rgba(245, 158, 11, 0.65);
+}
+.acordeon-inv-cat.tiene-alertas .acordeon-inv-header {
+  background: var(--alerta-suave);
+}
+
+/* Botón flotante para volver arriba */
+.btn-volver-arriba {
+  position: fixed;
+  bottom: 84px;
+  right: 22px;
+  z-index: 64;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--borde);
+  background: var(--tarjeta);
+  color: var(--texto-sec);
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--sombra);
+  transition: transform 0.15s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.btn-volver-arriba.visible {
+  display: flex;
+  animation: fadeInPag 0.18s ease;
+}
+.btn-volver-arriba:hover {
+  border-color: var(--primario);
+  background: var(--primario);
+  color: #fff;
+  transform: translateY(-2px);
+}
+.btn-volver-arriba:active {
+  transform: scale(0.95);
+}
+@media (max-width: 720px) {
+  .btn-volver-arriba {
+    bottom: calc(130px + env(safe-area-inset-bottom));
+    right: 14px;
+    width: 42px;
+    height: 42px;
+  }
 }

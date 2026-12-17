@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛒</text></svg>">
   <meta name="theme-color" content="#12151c">
   <title>Pulpería</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>">
   <script>
     if (localStorage.getItem('pulperia_tema') === 'oscuro') {
       document.documentElement.classList.add('oscuro');
@@ -75,7 +75,8 @@
     <span class="ico">💾</span>
     <div><span>Exportar Respaldo (JSON)</span><small>Descargar copia de seguridad</small></div>
   </button>
-  <button type="button" class="drawer-item" onclick="cerrarSesionApp(); cerrarMenuLateral();">
+  <div style="border-top:1px solid var(--borde); margin:6px 0;"></div>
+  <button type="button" class="drawer-item drawer-item-peligro" onclick="cerrarSesionApp(); cerrarMenuLateral();">
     <span class="ico">🚪</span>
     <div><span>Cerrar Sesión</span><small>Bloquear acceso en este equipo</small></div>
   </button>
@@ -92,11 +93,15 @@
 
 <!-- PESTAÑAS (FUERA DE HEADER PARA QUE POSITION:FIXED FUNCIONE EN MÓVIL) -->
 <nav class="nav-tabs">
-  <button class="nav-btn" id="btn_p1" onclick="cambiarPagina('p1')"><span class="nav-ico">🧾</span><span>Ventas</span></button>
+  <button class="nav-btn" id="btn_p1" onclick="cambiarPagina('p1')" style="position:relative;">
+    <span class="nav-ico">🧾</span>
+    <span>Ventas</span>
+    <span id="badgeCarritoNav" class="badge-nav-carrito">0</span>
+  </button>
   <button class="nav-btn" id="btn_p2" onclick="cambiarPagina('p2')"><span class="nav-ico">💵</span><span>Caja</span></button>
   <button class="nav-btn" id="btn_p3" onclick="cambiarPagina('p3')"><span class="nav-ico">📦</span><span>Productos</span></button>
-  <button class="nav-btn" id="btn_p4" onclick="cambiarPagina('p4')"><span class="nav-ico">📅</span><span>Historial</span></button>
   <button class="nav-btn" id="btn_p5" onclick="cambiarPagina('p5')"><span class="nav-ico">🚚</span><span>Proveedores</span></button>
+  <button class="nav-btn" id="btn_p4" onclick="cambiarPagina('p4')"><span class="nav-ico">📅</span><span>Historial</span></button>
   <button class="nav-btn" id="btn_p6" onclick="cambiarPagina('p6')"><span class="nav-ico">📊</span><span>Resumen</span></button>
 </nav>
 
@@ -121,7 +126,7 @@
         <div class="field" style="flex:3; min-width: 210px;">
           <label for="busquedaProd">Buscar Producto</label>
           <div class="input-clear-wrap">
-            <input type="text" id="busquedaProd" placeholder="Escribe para buscar o pedir faltante..." autocomplete="off"
+            <input type="text" id="busquedaProd" placeholder="Buscar por nombre o categoría (o escribir faltante)..." autocomplete="off"
                    oninput="alEscribirBusquedaVenta()" onfocus="filtrarSugerencias()" onkeydown="teclaEnBuscador(event)">
             <button type="button" id="clearBusquedaProd" class="btn-clear" onclick="limpiarBusquedaVenta()" title="Limpiar">✕</button>
           </div>
@@ -148,40 +153,61 @@
           <button type="button" class="metodo-chip" id="chipMetodoFiado" onclick="seleccionarMetodoPago('Fiado')">📝 Fiado</button>
         </div>
 
-        <div id="wrapCalculadoraVuelto" class="calc-vuelto-box">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
-            <label for="inputPagaCon" style="margin:0;">💵 Cliente paga con:</label>
-            <div class="billetes-rapidos-bar" style="margin:0;">
-              <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido('exacto')">Exacto</button>
-              <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido(100)">L 100</button>
-              <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido(200)">L 200</button>
-              <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido(500)">L 500</button>
+        <!-- ACORDEÓN 1: CALCULADORA DE VUELTO (SOLO EFECTIVO) -->
+        <div id="wrapCalculadoraVuelto" class="acordeon-venta-opt" style="margin-top:10px;">
+          <button type="button" class="acordeon-venta-btn" onclick="toggleAcordeonVenta('cuerpoAcordeonVuelto', 'icoAcordeonVuelto')">
+            <span>🧮 Calcular vuelto / Billetes</span>
+            <span id="icoAcordeonVuelto">▾</span>
+          </button>
+          <div id="cuerpoAcordeonVuelto" class="acordeon-venta-body">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+              <label for="inputPagaCon" style="margin:0;">💵 Cliente paga con:</label>
+              <div class="billetes-rapidos-bar" style="margin:0;">
+                <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido('exacto')">Exacto</button>
+                <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido(100)">L 100</button>
+                <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido(200)">L 200</button>
+                <button type="button" class="chip-billete-rapido" onclick="aplicarPagoRapido(500)">L 500</button>
+              </div>
+            </div>
+            <div class="input-clear-wrap">
+              <input type="number" inputmode="numeric" id="inputPagaCon" placeholder="Monto recibido (opcional)" min="0" oninput="recalcularVuelto()">
+              <button type="button" id="clearPagaCon" class="btn-clear" onclick="limpiarPagaCon()" title="Limpiar">✕</button>
+            </div>
+            <div id="boxResultadoVuelto" class="vuelto-display" style="display:none;">
+              <span id="etiquetaVuelto" style="font-weight:700; font-size:0.9rem;">Vuelto a entregar:</span>
+              <span id="montoVuelto" class="vuelto-monto">L 0</span>
             </div>
           </div>
-          <div class="input-clear-wrap">
-            <input type="number" inputmode="numeric" id="inputPagaCon" placeholder="Monto recibido (opcional)" min="0" oninput="recalcularVuelto()">
-            <button type="button" id="clearPagaCon" class="btn-clear" onclick="limpiarPagaCon()" title="Limpiar">✕</button>
-          </div>
-          <div id="boxResultadoVuelto" class="vuelto-display" style="display:none;">
-            <span id="etiquetaVuelto" style="font-weight:700; font-size:0.9rem;">Vuelto a entregar:</span>
-            <span id="montoVuelto" class="vuelto-monto">L 0</span>
-          </div>
         </div>
 
-        <div id="wrapClienteFiado" style="display:none; margin-top:12px;">
+        <!-- BUSCADOR PERSONALIZADO DE CLIENTES (FIADO) -->
+        <div id="wrapClienteFiado" class="field" style="display:none; margin-top:12px;">
           <label for="inputClienteFiado">Nombre del Cliente (Fiado)</label>
-          <input type="text" id="inputClienteFiado" list="dl-clientes-fiados" placeholder="Ej. Doña María, Juan Pérez..." autocomplete="off">
-          <datalist id="dl-clientes-fiados"></datalist>
+          <div class="input-clear-wrap">
+            <input type="text" id="inputClienteFiado" placeholder="Escribe o elige un cliente..." autocomplete="off"
+                   oninput="alEscribirClienteFiado()" onfocus="filtrarSugerenciasClientesFiados()">
+            <button type="button" id="clearClienteFiado" class="btn-clear" onclick="limpiarClienteFiado()" title="Limpiar">✕</button>
+          </div>
+          <div id="sugerenciasClientesFiados" class="resultados-busqueda"></div>
         </div>
 
-        <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
-          <div class="field" style="flex:1; min-width:140px; margin:0;">
-            <label for="fechaVentaCustom">Fecha (opcional)</label>
-            <input type="date" id="fechaVentaCustom" title="Dejar vacío para usar hoy">
-          </div>
-          <div class="field" style="flex:1; min-width:120px; margin:0;">
-            <label for="horaVentaCustom">Hora (opcional)</label>
-            <input type="time" id="horaVentaCustom" title="Dejar vacío para usar hora actual">
+        <!-- ACORDEÓN 2: FECHA Y HORA OPCIONALES -->
+        <div class="acordeon-venta-opt" style="margin-top:8px;">
+          <button type="button" class="acordeon-venta-btn" onclick="toggleAcordeonVenta('cuerpoAcordeonFechaVenta', 'icoAcordeonFechaVenta')">
+            <span>🕒 Fecha y hora (opcional)</span>
+            <span id="icoAcordeonFechaVenta">▾</span>
+          </button>
+          <div id="cuerpoAcordeonFechaVenta" class="acordeon-venta-body">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <div class="field" style="flex:1; min-width:140px; margin:0;">
+                <label for="fechaVentaCustom">Fecha</label>
+                <input type="date" id="fechaVentaCustom" title="Dejar vacío para usar hoy">
+              </div>
+              <div class="field" style="flex:1; min-width:120px; margin:0;">
+                <label for="horaVentaCustom">Hora</label>
+                <input type="time" id="horaVentaCustom" title="Dejar vacío para usar hora actual">
+              </div>
+            </div>
           </div>
         </div>
 
@@ -206,7 +232,10 @@
 
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <h2 style="margin:0;">Ventas de Hoy (<span id="fechaHoyLabel"></span>)</h2>
+        <h2 style="margin:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span>Ventas de Hoy (<span id="fechaHoyLabel"></span>)</span>
+          <span class="badge-en-vivo">En vivo</span>
+        </h2>
         <div style="display:flex; gap:10px; font-weight:700; font-size:0.88rem; flex-wrap:wrap;">
           <span style="color:var(--exito);">Efectivo: <span id="resumenEfectivoHoy">L 0</span></span>
           <span style="color:var(--primario);">Bancos: <span id="resumenBancosHoy">L 0</span></span>
@@ -274,6 +303,7 @@
 
         <div class="cuadre-box">
           <div style="font-weight:700; margin-bottom:8px; font-size:0.95rem;">📊 Cuadre de Efectivo del Día</div>
+          <div style="font-size:0.78rem; color:var(--texto-sec); margin:-4px 0 8px;">Cálculo automático según ventas y compras de hoy (solo lectura).</div>
           <div class="cuadre-grid">
             <div class="cuadre-item"><span>Caja Inicial</span><strong id="cuadreInicial">L 0</strong></div>
             <div class="cuadre-item"><span>Movimientos Hoy</span><strong id="cuadreVentasEf" style="color:var(--exito);">L 0</strong></div>
@@ -342,7 +372,7 @@
       <h2>📦 Buscar en Catálogo / Editar Rápido</h2>
       <div class="field">
         <div class="input-clear-wrap">
-          <input type="text" id="busquedaCatalogo" placeholder="Escribe para resaltar en verde o filtrar el inventario..." oninput="alEscribirBusquedaCatalogo()" onfocus="filtrarSugerenciasCatalogo()">
+          <input type="text" id="busquedaCatalogo" placeholder="Buscar por nombre o categoría para resaltar o editar..." oninput="alEscribirBusquedaCatalogo()" onfocus="filtrarSugerenciasCatalogo()">
           <button type="button" id="clearBusquedaCatalogo" class="btn-clear" onclick="limpiarBusquedaCatalogo()" title="Limpiar">✕</button>
         </div>
         <div id="sugerenciasCatalogo" class="resultados-busqueda"></div>
@@ -429,7 +459,7 @@
           <div class="field" style="flex:3; min-width:210px;">
             <label for="busquedaProdCompra">Producto Comprado</label>
             <div class="input-clear-wrap">
-              <input type="text" id="busquedaProdCompra" placeholder="Busca en catálogo o escribe uno nuevo..." autocomplete="off" oninput="alEscribirProdCompra()" onfocus="filtrarSugerenciasCompra()">
+              <input type="text" id="busquedaProdCompra" placeholder="Buscar en catálogo o escribir producto nuevo..." autocomplete="off" oninput="alEscribirProdCompra()" onfocus="filtrarSugerenciasCompra()">
               <button type="button" id="clearProdCompra" class="btn-clear" onclick="limpiarProdCompra()" title="Limpiar">✕</button>
             </div>
             <div id="sugerenciasCompra" class="resultados-busqueda"></div>
@@ -453,7 +483,7 @@
         </div>
       </div>
 
-      <div class="acordeon-inv-cat">
+      <div class="acordeon-inv-cat" id="acordeonAlertasStock">
         <div class="acordeon-inv-header" onclick="toggleAcordeonAlertasStock()">
           <span>⚠️ Alerta de Stock Bajo / Agotados <span id="badgeContadorAlertas" style="color:var(--peligro); margin-left:6px;">(0)</span></span>
           <span id="iconoAcordeonAlertas">▾</span>
@@ -540,6 +570,13 @@
 
 <!-- BOTÓN FLOTANTE CONTEXTUAL -->
 <button type="button" id="fabNuevoProducto" class="fab-nuevo-prod" onclick="abrirModalNuevoProducto()">+ Producto</button>
+
+<!-- BOTÓN FLOTANTE PARA VOLVER ARRIBA -->
+<button type="button" id="btnVolverArriba" class="btn-volver-arriba" title="Volver arriba" aria-label="Volver arriba" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <polyline points="18 15 12 9 6 15"></polyline>
+  </svg>
+</button>
 
 <!-- MODAL NUEVO PRODUCTO -->
 <div id="modalNuevoProducto" class="modal-backdrop">

@@ -1,814 +1,1029 @@
 /* ==========================================================================
-   CATÁLOGO DE PRODUCTOS, PROVEEDORES, COMPRAS Y ESTADÍSTICAS
+   CATÁLOGO DE PRODUCTOS, PROVEEDORES, COMPRAS, BUSCADOS Y ESTADÍSTICAS
    ========================================================================== */
 let categoriaActiva = null;
-let pestanaActivaCat = null;
-let carritoCompra = [];
-let prodCompraSel = null;
+let pestanaActiva = null;
+let subVistaProv = 'compra';
 let modoPedidos = 'dia';
-let periodoStats = 'hoy';
-let productoResaltadoId = null;
-let timerResaltadoProd = null;
+let periodoEstadisticas = 'hoy';
+let carritoCompra = [];
+let productoSeleccionadoCompra = null;
+let proveedorDetalleActivo = null;
+let productoResaltadoFila = null;
 
-const ICONO_WHATSAPP_SVG = `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>`;
-
-function fmtLDec(n) {
-  const num = Number(n) || 0;
-  const tieneDec = Math.abs(num % 1) > 0.0001;
-  return 'L ' + num.toLocaleString('en-US', {
-    minimumFractionDigits: tieneDec ? 2 : 0,
-    maximumFractionDigits: 2
-  });
-}
-
-function obtenerEmojiCategoria(cat) {
+function iconoPorCategoria(cat) {
   const c = normTxtLocal(cat);
-  if (c.includes('bebida') || c.includes('refresco') || c.includes('jugo') || c.includes('agua') || c.includes('soda')) return '🥤';
-  if (c.includes('lacteo') || c.includes('leche') || c.includes('queso') || c.includes('mantequilla') || c.includes('huevo')) return '🥛';
-  if (c.includes('pan') || c.includes('galleta') || c.includes('reposteria')) return '🥖';
-  if (c.includes('dulce') || c.includes('golosina') || c.includes('churro') || c.includes('snack') || c.includes('confite')) return '🍬';
-  if (c.includes('limpieza') || c.includes('aseo') || c.includes('jabon') || c.includes('detergente') || c.includes('cloro')) return '🧼';
-  if (c.includes('higiene') || c.includes('personal') || c.includes('cuidado') || c.includes('shampoo')) return '🧴';
+  if (c.includes('bebida') || c.includes('refresco') || c.includes('agua') || c.includes('jugo')) return '🥤';
+  if (c.includes('churro') || c.includes('snack') || c.includes('galleta') || c.includes('dulce')) return '🍪';
+  if (c.includes('lacteo') || c.includes('leche') || c.includes('queso') || c.includes('huevo')) return '🥛';
+  if (c.includes('pan') || c.includes('tortilla') || c.includes('reposteria')) return '🍞';
+  if (c.includes('limpieza') || c.includes('jabon') || c.includes('detergente')) return '🧼';
+  if (c.includes('higiene') || c.includes('cuidado') || c.includes('shampoo')) return '🪥';
+  if (c.includes('grano') || c.includes('abarrote') || c.includes('arroz') || c.includes('frijol')) return '🥫';
   if (c.includes('carne') || c.includes('embutido') || c.includes('pollo')) return '🥩';
-  if (c.includes('verdura') || c.includes('fruta') || c.includes('vegetal')) return '🥬';
-  if (c.includes('grano') || c.includes('arroz') || c.includes('frijol') || c.includes('abarrote') || c.includes('despensa') || c.includes('canasta')) return '🛒';
-  if (c.includes('condimento') || c.includes('salsa') || c.includes('especia') || c.includes('aceite')) return '🧂';
-  if (c.includes('cafe') || c.includes('te') || c.includes('chocolate')) return '☕';
-  if (c.includes('cerveza') || c.includes('licor') || c.includes('alcohol')) return '🍺';
   if (c.includes('cigarro') || c.includes('tabaco')) return '🚬';
-  if (c.includes('medic') || c.includes('farmac') || c.includes('pastilla')) return '💊';
-  if (c.includes('mascota') || c.includes('perro') || c.includes('gato')) return '🐾';
-  if (c.includes('bebe') || c.includes('panal')) return '👶';
-  if (c.includes('helado') || c.includes('paleta')) return '🍦';
-  if (c.includes('papel') || c.includes('desechable') || c.includes('bolsa')) return '🧻';
-  if (c.includes('recarga') || c.includes('saldo')) return '📱';
-  if (c.includes('electron') || c.includes('bateria') || c.includes('foco')) return '🔋';
-  return '📁';
+  if (c.includes('medicina') || c.includes('farmacia')) return '💊';
+  return '📦';
 }
 
-/* ==================== MODAL EDITAR FECHA Y HORA (VENTAS / COMPRAS) ==================== */
-function abrirModalEditarFechaHora(tipo, id, fechaISO, horaStr) {
-  const modal = document.getElementById('modalEditarFechaHora');
-  if (!modal) {
-    mostrarToast('Falta el modalEditarFechaHora en index.html', 'err');
-    return;
-  }
-  document.getElementById('efhTipo').value = tipo; // 'venta' o 'compra'
-  document.getElementById('efhId').value = id;
-  document.getElementById('tituloModalFechaHora').textContent =
-    tipo === 'venta' ? '✏️ Editar Fecha/Hora de Venta' : '✏️ Editar Fecha/Hora de Compra';
-
-  document.getElementById('efhFecha').value = String(fechaISO || '').slice(0, 10);
-  document.getElementById('efhHora').value = String(horaStr || '').slice(0, 5);
-  modal.classList.add('abierto');
+function obtenerMapaCostosUnitarios() {
+  const mapa = new Map();
+  (DATOS.compras || []).forEach(c => {
+    const k = normTxtLocal(c.producto);
+    if (!k || !c.cantidad) return;
+    const cu = Number(c.costoUnitario) || (Number(c.costoTotal) / Number(c.cantidad));
+    if (cu > 0) mapa.set(k, cu);
+  });
+  return mapa;
 }
 
-function cerrarModalFechaHora() {
-  document.getElementById('modalEditarFechaHora')?.classList.remove('abierto');
+function obtenerMapaRotacion30Dias() {
+  const lim = new Date();
+  lim.setDate(lim.getDate() - 30);
+  const limIso = lim.toISOString().slice(0, 10);
+  const mapa = new Map();
+  (DATOS.todasLasVentas || []).forEach(v => {
+    if (v.fechaIso < limIso) return;
+    const k = normTxtLocal(v.producto);
+    mapa.set(k, (mapa.get(k) || 0) + (Number(v.cantidad) || 0));
+  });
+  return mapa;
 }
 
-async function guardarFechaHoraModal() {
-  const tipo = document.getElementById('efhTipo').value;
-  const id = document.getElementById('efhId').value;
-  const nuevaFecha = document.getElementById('efhFecha').value;
-  const nuevaHora = document.getElementById('efhHora').value;
-
-  if (!nuevaFecha) {
-    mostrarToast('Selecciona una fecha válida', 'warn');
-    return;
-  }
-
-  try {
-    const tabla = tipo === 'venta' ? 'ventas' : 'compras';
-    const horaFinal = nuevaHora ? (nuevaHora.length === 5 ? nuevaHora + ':00' : nuevaHora) : '12:00:00';
-    const fechaHoraISO = `${nuevaFecha}T${horaFinal}`;
-
-    const { error } = await sb
-      .from(tabla)
-      .update({
-        fecha: nuevaFecha,
-        hora: nuevaHora || '12:00',
-        created_at: fechaHoraISO
-      })
-      .eq('id', id);
-
-    if (error) throw error;
-
-    cerrarModalFechaHora();
-    mostrarToast('✅ Fecha y hora actualizadas', 'ok');
-    if (typeof sincronizarTodo === 'function') await sincronizarTodo(false);
-  } catch (err) {
-    console.error(err);
-    mostrarToast('Error al actualizar fecha y hora', 'err');
-  }
+function badgeRotacionHtml(uds) {
+  if (uds >= 15) return `<span class="badge-rotacion" style="color:var(--exito);">🟢 Alta (${uds})</span>`;
+  if (uds >= 5) return `<span class="badge-rotacion" style="color:var(--alerta);">🟡 Media (${uds})</span>`;
+  if (uds >= 1) return `<span class="badge-rotacion" style="color:var(--texto-sec);">⚪ Baja (${uds})</span>`;
+  return `<span class="badge-rotacion" style="color:var(--peligro);">🔴 0 en 30d</span>`;
 }
 
-/* ==================== PÁGINA 3: CATÁLOGO DE PRODUCTOS ==================== */
+/* ==================== PÁGINA 3: BUSCADOR Y CATÁLOGO ==================== */
 function alEscribirBusquedaCatalogo() {
-  const q = document.getElementById('busquedaCatalogo').value;
-  document.getElementById('clearBusquedaCatalogo')?.classList.toggle('visible', q.length > 0);
+  const val = document.getElementById('busquedaCatalogo')?.value || '';
+  document.getElementById('clearBusquedaCatalogo')?.classList.toggle('visible', val.length > 0);
   filtrarSugerenciasCatalogo();
 }
 
 function limpiarBusquedaCatalogo() {
-  document.getElementById('busquedaCatalogo').value = '';
+  const inp = document.getElementById('busquedaCatalogo');
+  if (!inp) return;
+  inp.value = '';
   document.getElementById('clearBusquedaCatalogo')?.classList.remove('visible');
   document.getElementById('sugerenciasCatalogo')?.classList.remove('visible');
-  productoResaltadoId = null;
+  productoResaltadoFila = null;
+  document.querySelectorAll('.prod-card.resaltado-verde').forEach(el => el.classList.remove('resaltado-verde'));
+  inp.focus();
 }
 
 function filtrarSugerenciasCatalogo() {
   const cont = document.getElementById('sugerenciasCatalogo');
-  const q = document.getElementById('busquedaCatalogo').value.trim();
-  if (!cont) return;
-  if (!q) { cont.classList.remove('visible'); return; }
+  const inp = document.getElementById('busquedaCatalogo');
+  if (!cont || !inp) return;
+  const q = inp.value.trim();
+  if (!q) { cont.classList.remove('visible'); cont.innerHTML = ''; return; }
 
   const matches = (DATOS.productos || [])
-    .filter(p => coincideBusqueda(`${p.nombre} ${p.categoria}`, q))
-    .slice(0, 12);
+    .filter(p => coincideBusqueda(`${p.nombre} ${p.categoria} ${p.pestana} ${p.tabla}`, q))
+    .slice(0, 14);
 
   if (!matches.length) {
-    cont.innerHTML = '<div class="resultado-item"><span class="resultado-meta">Sin coincidencias</span></div>';
-  } else {
-    cont.innerHTML = matches.map(p => `
-      <div class="resultado-item" onclick="irAProductoEnCatalogo(${p.fila})">
-        <div><div class="resultado-nombre">${escHtml(p.nombre)}</div><div class="resultado-meta">${escHtml(p.categoria)} · Stock: ${p.cantidad}</div></div>
-        <div class="resultado-precio">${fmtL(p.precio)}</div>
-      </div>
-    `).join('');
+    cont.innerHTML = `<div class="resultado-item"><div class="resultado-meta">Sin coincidencias para "${escHtml(q)}".</div></div>`;
+    cont.classList.add('visible');
+    return;
   }
+
+  cont.innerHTML = matches.map(p => `
+    <div class="resultado-item" onclick="irAProductoEnCatalogo(${p.fila})">
+      <div>
+        <div class="resultado-nombre">${escHtml(p.nombre)}</div>
+        <div class="resultado-meta">${escHtml(p.categoria)} · ${escHtml(p.pestana || 'General')} · Stock: ${p.cantidad}</div>
+      </div>
+      <div class="resultado-precio">${fmtL(p.precio)}</div>
+    </div>
+  `).join('');
   cont.classList.add('visible');
 }
 
 function irAProductoEnCatalogo(filaId) {
-  const p = (DATOS.productos || []).find(x => x.fila === filaId);
-  if (!p) return;
+  const prod = (DATOS.productos || []).find(p => p.fila === filaId);
+  if (!prod) return;
   document.getElementById('sugerenciasCatalogo')?.classList.remove('visible');
-  productoResaltadoId = p.fila;
-  if (timerResaltadoProd) clearTimeout(timerResaltadoProd);
-
-  abrirCategoria(p.categoria, p.pestana);
+  productoResaltadoFila = filaId;
+  categoriaActiva = prod.categoria || 'Sin categoría';
+  pestanaActiva = prod.pestana || 'General';
+  renderDetalleCategoria();
   setTimeout(() => {
-    const el = document.getElementById(`prod_card_${p.fila}`);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, 120);
-
-  timerResaltadoProd = setTimeout(() => {
-    const el = document.getElementById(`prod_card_${p.fila}`);
-    if (el) el.classList.remove('resaltado-verde');
-    productoResaltadoId = null;
-  }, 4000);
+    const card = document.getElementById(`prod_card_${filaId}`);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.add('resaltado-verde');
+    }
+  }, 80);
 }
 
 function renderCategoriasCatalogo() {
   const grid = document.getElementById('gridCategorias');
-  if (!grid) return;
+  const vistaCarpetas = document.getElementById('vistaCarpetas');
+  const vistaDetalle = document.getElementById('vistaDetalleCategoria');
+  if (!grid || !vistaCarpetas || !vistaDetalle) return;
 
   if (categoriaActiva) {
     renderDetalleCategoria();
     return;
   }
 
-  document.getElementById('vistaCarpetas').style.display = 'block';
-  document.getElementById('vistaDetalleCategoria').style.display = 'none';
+  vistaCarpetas.style.display = 'block';
+  vistaDetalle.style.display = 'none';
 
-  const mapa = new Map();
-  let invHoyCant = 0, invHoyValor = 0;
+  const mapaCat = new Map();
   (DATOS.productos || []).forEach(p => {
-    const cat = p.categoria || 'General';
-    if (!mapa.has(cat)) mapa.set(cat, { total: 0, conStock: 0, valor: 0 });
-    const g = mapa.get(cat);
+    const cat = p.categoria || 'Sin categoría';
+    if (!mapaCat.has(cat)) mapaCat.set(cat, { nombre: cat, total: 0, conStock: 0, valor: 0 });
+    const g = mapaCat.get(cat);
     g.total++;
-    if (p.cantidad > 0) {
-      g.conStock++;
-      g.valor += p.cantidad * p.precio;
-      invHoyCant++;
-      invHoyValor += p.cantidad * p.precio;
-    }
+    if (Number(p.cantidad) > 0) g.conStock++;
+    g.valor += Math.max(0, Number(p.cantidad) || 0) * (Number(p.precio) || 0);
   });
 
-  let html = `<div class="tarjeta-lista destacada" onclick="abrirCategoria('__INVENTARIO_HOY__')">
-    <div><span class="nombre">Inventario hoy</span><span class="sub">${invHoyCant} productos con stock · ${fmtL(invHoyValor)}</span></div>
-    <span class="icono">✅</span>
-  </div>`;
-
-  const buscadosPend = (DATOS.buscados || []).filter(b => b.estado !== 'Surtido').length;
-  if (buscadosPend > 0) {
-    html += `<div class="tarjeta-lista destacada-buscados" onclick="abrirVistaBuscados()">
-      <div><span class="nombre">Lo más solicitado</span><span class="sub">${buscadosPend} pendientes por surtir</span></div>
-      <span class="icono">🔥</span>
+  const enStockList = (DATOS.productos || []).filter(p => Number(p.cantidad) > 0);
+  const ventaPotTotal = enStockList.reduce((acc, p) => acc + (Number(p.cantidad) * (Number(p.precio) || 0)), 0);
+  const htmlInventarioHoy = `
+    <div class="tarjeta-lista destacada" onclick="abrirCategoriaEspecial('__INV_HOY__')">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span class="icono">✅</span>
+        <div>
+          <span class="nombre">Inventario hoy</span>
+          <span class="sub">${enStockList.length} con stock · Venta pot.: ${fmtL(ventaPotTotal)}</span>
+        </div>
+      </div>
+      <span style="font-weight:800; color:var(--exito);">Ver →</span>
     </div>`;
-  }
 
-  const cats = Array.from(mapa.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  html += cats.map(([cat, info]) => `
-    <div class="tarjeta-lista" onclick="abrirCategoria('${escHtml(cat).replace(/'/g, "\\'")}')">
-      <div><span class="nombre">${escHtml(cat)}</span><span class="sub">${info.conStock}/${info.total} en stock · ${fmtL(info.valor)}</span></div>
-      <span class="icono">${obtenerEmojiCategoria(cat)}</span>
-    </div>
-  `).join('');
+  const buscadosCount = (DATOS.buscados || []).length;
+  const htmlBuscados = buscadosCount > 0 ? `
+    <div class="tarjeta-lista destacada-buscados" onclick="abrirCategoriaEspecial('__BUSCADOS__')">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span class="icono">📌</span>
+        <div>
+          <span class="nombre">Lo más solicitado</span>
+          <span class="sub">${buscadosCount} ${buscadosCount === 1 ? 'producto pedido' : 'productos pedidos'}</span>
+        </div>
+      </div>
+      <span style="font-weight:800; color:var(--alerta);">Ver →</span>
+    </div>` : '';
 
-  grid.innerHTML = html || '<p style="opacity:0.6;">No hay productos registrados todavía. Usa el botón "+ Producto".</p>';
+  const htmlCats = Array.from(mapaCat.values())
+    .sort((a, b) => a.nombre.localeCompare(b.nombre))
+    .map(c => `
+      <div class="tarjeta-lista" onclick="abrirCategoria('${escHtml(c.nombre).replace(/'/g, "\\'")}')">
+        <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+          <span class="icono">${iconoPorCategoria(c.nombre)}</span>
+          <div style="min-width:0;">
+            <span class="nombre">${escHtml(c.nombre)}</span>
+            <span class="sub">${c.conStock}/${c.total} con stock · Venta pot.: ${fmtL(c.valor)}</span>
+          </div>
+        </div>
+        <span style="opacity:0.55; font-weight:700;">→</span>
+      </div>
+    `).join('');
+
+  grid.innerHTML = htmlInventarioHoy + htmlBuscados + (htmlCats || '<p style="opacity:0.7;">No hay productos registrados todavía.</p>');
 }
 
-function abrirCategoria(cat, pestana) {
-  categoriaActiva = cat;
-  pestanaActivaCat = pestana || null;
-  document.getElementById('vistaCarpetas').style.display = 'none';
-  document.getElementById('vistaDetalleCategoria').style.display = 'block';
+function abrirCategoria(nombreCat) {
+  categoriaActiva = nombreCat;
+  pestanaActiva = null;
+  productoResaltadoFila = null;
+  renderDetalleCategoria();
+}
+
+function abrirCategoriaEspecial(clave) {
+  categoriaActiva = clave;
+  pestanaActiva = null;
   renderDetalleCategoria();
 }
 
 function volverACategorias() {
   categoriaActiva = null;
-  pestanaActivaCat = null;
-  productoResaltadoId = null;
+  pestanaActiva = null;
+  productoResaltadoFila = null;
+  filaEditandoProd = null;
   renderCategoriasCatalogo();
 }
 
 function renderDetalleCategoria() {
-  const esInvHoy = categoriaActiva === '__INVENTARIO_HOY__';
-  document.getElementById('tituloCategoriaActiva').textContent = esInvHoy ? '✅ Inventario hoy' : `${obtenerEmojiCategoria(categoriaActiva)} ${categoriaActiva}`;
+  const vistaCarpetas = document.getElementById('vistaCarpetas');
+  const vistaDetalle = document.getElementById('vistaDetalleCategoria');
+  const titulo = document.getElementById('tituloCategoriaActiva');
+  const resumen = document.getElementById('resumenCategoriaActiva');
+  const contPest = document.getElementById('contenedorPestanas');
+  const contTab = document.getElementById('contenedorTablasCategoria');
+  if (!vistaCarpetas || !vistaDetalle) return;
 
-  const lista = esInvHoy
-    ? (DATOS.productos || []).filter(p => p.cantidad > 0)
-    : (DATOS.productos || []).filter(p => (p.categoria || 'General') === categoriaActiva);
+  vistaCarpetas.style.display = 'none';
+  vistaDetalle.style.display = 'block';
 
-  const ventaPot = lista.reduce((a, p) => a + (p.cantidad > 0 ? p.cantidad * p.precio : 0), 0);
-  document.getElementById('resumenCategoriaActiva').innerHTML = `<span class="badge-metodo badge-efectivo">Venta potencial: ${fmtL(ventaPot)}</span>`;
+  if (categoriaActiva === '__INV_HOY__') {
+    titulo.textContent = '✅ Inventario hoy (Con Stock)';
+    contPest.innerHTML = '';
+    const conStock = (DATOS.productos || []).filter(p => Number(p.cantidad) > 0);
+    const totalPot = conStock.reduce((acc, p) => acc + (Number(p.cantidad) * (Number(p.precio) || 0)), 0);
+    resumen.innerHTML = `<div style="font-size:0.86rem; color:var(--texto-sec);">
+      ${conStock.length} productos disponibles · Venta potencial total: <strong style="color:var(--exito);">${fmtL(totalPot)}</strong>
+    </div>`;
 
-  const pestanas = esInvHoy
-    ? ['Todas', ...new Set(lista.map(p => p.categoria || 'General'))]
-    : [...new Set(lista.map(p => p.pestana || 'General'))];
+    if (!conStock.length) {
+      contTab.innerHTML = '<div class="card"><p style="opacity:0.7; margin:0;">No hay productos con stock mayor a 0.</p></div>';
+      return;
+    }
 
-  if (!pestanaActivaCat || !pestanas.includes(pestanaActivaCat)) pestanaActivaCat = pestanas[0] || 'General';
+    const mapaPorCat = new Map();
+    conStock.forEach(p => {
+      const c = p.categoria || 'Sin categoría';
+      if (!mapaPorCat.has(c)) mapaPorCat.set(c, []);
+      mapaPorCat.get(c).push(p);
+    });
 
-  document.getElementById('contenedorPestanas').innerHTML = pestanas.map(pe => `
-    <button type="button" class="pestana ${pe === pestanaActivaCat ? 'activa' : ''}" onclick="pestanaActivaCat='${escHtml(pe).replace(/'/g, "\\'")}'; renderDetalleCategoria();">${escHtml(pe)}</button>
-  `).join('');
+    contTab.innerHTML = Array.from(mapaPorCat.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([cat, items], idx) => {
+        const potCat = items.reduce((acc, p) => acc + (Number(p.cantidad) * (Number(p.precio) || 0)), 0);
+        const idCuerpo = `ac_inv_hoy_${idx}`;
+        const idIco = `ico_inv_hoy_${idx}`;
+        return `
+          <div class="acordeon-inv-cat">
+            <div class="acordeon-inv-header" onclick="document.getElementById('${idCuerpo}').classList.toggle('abierto'); const ic=document.getElementById('${idIco}'); ic.textContent = ic.textContent==='▾'?'▴':'▾';">
+              <span>${iconoPorCategoria(cat)} ${escHtml(cat)} (${items.length})</span>
+              <span style="display:flex; align-items:center; gap:8px;">
+                <span class="acordeon-inv-meta">${fmtL(potCat)}</span>
+                <span id="${idIco}">▾</span>
+              </span>
+            </div>
+            <div id="${idCuerpo}" class="acordeon-inv-body">
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Producto</th><th>Stock</th><th>Precio</th><th>Venta pot.</th></tr></thead>
+                  <tbody>
+                    ${items.sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => `
+                      <tr>
+                        <td><strong>${escHtml(p.nombre)}</strong></td>
+                        <td><span class="badge-stock">${p.cantidad} u</span></td>
+                        <td>${fmtL(p.precio)}</td>
+                        <td style="color:var(--exito); font-weight:700;">${fmtL(Number(p.cantidad) * Number(p.precio))}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    return;
+  }
 
-  const visibles = esInvHoy
-    ? (pestanaActivaCat === 'Todas' ? lista : lista.filter(p => (p.categoria || 'General') === pestanaActivaCat))
-    : lista.filter(p => (p.pestana || 'General') === pestanaActivaCat);
+  if (categoriaActiva === '__BUSCADOS__') {
+    titulo.textContent = '📌 Lo más solicitado (Sin Stock)';
+    contPest.innerHTML = '';
+    const lista = DATOS.buscados || [];
+    resumen.innerHTML = `<span style="font-size:0.86rem; color:var(--texto-sec);">${lista.length} solicitudes registradas desde Ventas</span>`;
+    if (!lista.length) {
+      contTab.innerHTML = '<div class="card"><p style="opacity:0.7; margin:0;">No hay solicitudes pendientes.</p></div>';
+      return;
+    }
+    contTab.innerHTML = `
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Producto</th><th>Veces pedido</th><th>Estado</th><th></th></tr></thead>
+            <tbody>
+              ${lista.map(b => `
+                <tr>
+                  <td><strong>${escHtml(b.producto || b.nombre)}</strong></td>
+                  <td>${b.veces || b.cantidad || 1}</td>
+                  <td>${b.enCatalogo ? '<span class="badge-metodo badge-fiado">Agotado</span>' : '<span class="badge-metodo badge-bac">Nuevo</span>'}</td>
+                  <td><button type="button" class="btn btn-peligro btn-sm" onclick="eliminarBuscadoUI(${b.fila || b.id})">✕</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    return;
+  }
 
-  const cont = document.getElementById('contenedorTablasCategoria');
-  cont.innerHTML = `<div class="grid-productos-cat">${visibles.map(p => `
-    <div id="prod_card_${p.fila}" class="prod-card ${p.cantidad <= 0 ? 'agotado' : ''} ${productoResaltadoId === p.fila ? 'resaltado-verde' : ''}">
-      <div class="acciones-edit-prod-card">
-        <button type="button" class="btn-guardar-prod-card" onclick="guardarCardProd(${p.fila})">Guardar</button>
-        <button type="button" class="btn-cancelar-prod-card" onclick="cancelarCardProd(${p.fila})">✕</button>
-      </div>
-      <div class="prod-card-top">
-        <div class="prod-card-nombre">${escHtml(p.nombre)}</div>
-        <button type="button" class="btn-edit-prod-card" onclick="abrirModalEditarProducto(${p.fila})">✏️</button>
-      </div>
-      <div class="prod-costo-tag">
-        <span class="badge-stock">Stock: ${p.cantidad}</span>
-        ${p.margenPct !== null ? `<span class="${p.margenPct < 15 ? 'margen-bajo' : 'margen-ok'}">Margen: ${p.margenPct}%</span>` : ''}
-      </div>
-      <div class="prod-card-inputs">
-        <div class="mini-campo"><span>Precio (L)</span><input type="number" class="input-celda precio-txt" id="pc_pre_${p.fila}" value="${p.precio}" onfocus="marcarEditandoProd(${p.fila})"></div>
-        <div class="mini-campo"><span>Stock</span><input type="number" class="input-celda" id="pc_stk_${p.fila}" value="${p.cantidad}" onfocus="marcarEditandoProd(${p.fila})"></div>
-      </div>
-    </div>
-  `).join('')}</div>`;
+  const prodsCat = (DATOS.productos || []).filter(p => (p.categoria || 'Sin categoría') === categoriaActiva);
+  titulo.textContent = `${iconoPorCategoria(categoriaActiva)} ${categoriaActiva}`;
+
+  const ventaPotCat = prodsCat.reduce((acc, p) => acc + Math.max(0, Number(p.cantidad) || 0) * (Number(p.precio) || 0), 0);
+  const conStockCat = prodsCat.filter(p => Number(p.cantidad) > 0).length;
+  resumen.innerHTML = `<div style="font-size:0.86rem; color:var(--texto-sec);">
+    ${conStockCat} de ${prodsCat.length} productos con stock · Venta potencial: <strong style="color:var(--exito);">${fmtL(ventaPotCat)}</strong>
+  </div>`;
+
+  const pestanas = [...new Set(prodsCat.map(p => p.pestana || 'General'))];
+  if (!pestanaActiva || !pestanas.includes(pestanaActiva)) {
+    pestanaActiva = pestanas[0] || 'General';
+  }
+
+  contPest.innerHTML = pestanas.length > 1
+    ? pestanas.map(pes => `<button type="button" class="pestana ${pes === pestanaActiva ? 'activa' : ''}" onclick="cambiarPestanaCatalogo('${escHtml(pes).replace(/'/g, "\\'")}')">${escHtml(pes)}</button>`).join('')
+    : '';
+
+  const prodsPes = prodsCat.filter(p => (p.pestana || 'General') === pestanaActiva);
+  const mapaTablas = new Map();
+  prodsPes.forEach(p => {
+    const t = p.tabla || 'General';
+    if (!mapaTablas.has(t)) mapaTablas.set(t, []);
+    mapaTablas.get(t).push(p);
+  });
+
+  const costosMap = obtenerMapaCostosUnitarios();
+  const rotMap = obtenerMapaRotacion30Dias();
+
+  contTab.innerHTML = Array.from(mapaTablas.entries()).map(([nomTabla, items]) => {
+    const cardsHtml = items.sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => {
+      const agotado = Number(p.cantidad) <= 0;
+      const resaltado = p.fila === productoResaltadoFila;
+      const k = normTxtLocal(p.nombre);
+      const cu = costosMap.get(k) || 0;
+      const uds30 = rotMap.get(k) || 0;
+      const margen = (cu > 0 && p.precio > 0) ? Math.round(((p.precio - cu) / p.precio) * 100) : null;
+      const margenHtml = margen !== null
+        ? `<span class="${margen < 15 ? 'margen-bajo' : 'margen-ok'}">${margen}% mg</span>`
+        : '';
+
+      return `
+        <div class="prod-card ${agotado ? 'agotado' : ''} ${resaltado ? 'resaltado-verde' : ''}" id="prod_card_${p.fila}">
+          <div class="acciones-edit-prod-card">
+            <button type="button" class="btn-guardar-prod-card" onclick="guardarEditInlineProd(${p.fila})">Guardar</button>
+            <button type="button" class="btn-cancelar-prod-card" onclick="cancelarEditInlineProd(${p.fila}, ${p.precio}, ${p.cantidad})">✕</button>
+          </div>
+          <div class="prod-card-top">
+            <div class="prod-card-nombre">${escHtml(p.nombre)}</div>
+            <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+              <span class="badge-stock">${agotado ? 'Agotado' : `${p.cantidad} u`}</span>
+              <button type="button" class="btn-edit-prod-card" title="Editar producto" onclick="abrirModalEditarProducto(${p.fila})">✏️</button>
+            </div>
+          </div>
+          <div class="prod-costo-tag">
+            <span>${cu > 0 ? `Costo: ${fmtL(cu)}` : 'Sin costo reg.'} ${margenHtml}</span>
+            ${badgeRotacionHtml(uds30)}
+          </div>
+          <div class="prod-card-inputs">
+            <div class="mini-campo">
+              <span>Precio (L)</span>
+              <input type="number" inputmode="numeric" class="input-celda precio-txt" id="inp_pre_${p.fila}" value="${p.precio}" min="0"
+                     oninput="marcarEditInlineProd(${p.fila})">
+            </div>
+            <div class="mini-campo">
+              <span>Stock</span>
+              <input type="number" inputmode="numeric" class="input-celda" id="inp_stk_${p.fila}" value="${p.cantidad}" min="0"
+                     oninput="marcarEditInlineProd(${p.fila})">
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="subtitulo-tabla">${escHtml(nomTabla)}</div>
+      <div class="grid-productos-cat">${cardsHtml}</div>
+    `;
+  }).join('');
 }
 
-function marcarEditandoProd(filaId) {
-  filaEditandoProd = filaId;
-  document.getElementById(`prod_card_${filaId}`)?.classList.add('editando');
-}
-
-function cancelarCardProd(filaId) {
+function cambiarPestanaCatalogo(pes) {
+  pestanaActiva = pes;
   filaEditandoProd = null;
   renderDetalleCategoria();
 }
 
-function guardarCardProd(filaId) {
-  const pre = Math.round(Number(document.getElementById(`pc_pre_${filaId}`).value) || 0);
-  const stk = Math.max(0, Number(document.getElementById(`pc_stk_${filaId}`).value) || 0);
-  filaEditandoProd = null;
+function marcarEditInlineProd(filaId) {
+  filaEditandoProd = filaId;
+  document.getElementById(`prod_card_${filaId}`)?.classList.add('editando');
+}
+
+function cancelarEditInlineProd(filaId, preOrig, stkOrig) {
+  const inpPre = document.getElementById(`inp_pre_${filaId}`);
+  const inpStk = document.getElementById(`inp_stk_${filaId}`);
+  if (inpPre) inpPre.value = preOrig;
+  if (inpStk) inpStk.value = stkOrig;
+  document.getElementById(`prod_card_${filaId}`)?.classList.remove('editando');
+  if (filaEditandoProd === filaId) filaEditandoProd = null;
+}
+
+function guardarEditInlineProd(filaId) {
+  const pre = Math.max(0, Number(document.getElementById(`inp_pre_${filaId}`)?.value) || 0);
+  const stk = Math.max(0, Number(document.getElementById(`inp_stk_${filaId}`)?.value) || 0);
+  actualizarSyncDot('syncing', 'Guardando producto...');
   google.script.run
-    .withSuccessHandler(data => { aplicarDatos(data); mostrarToast('✅ Producto actualizado', 'ok'); })
-    .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
-    .actualizarProducto(filaId, pre, stk);
+    .withSuccessHandler(data => {
+      filaEditandoProd = null;
+      aplicarDatos(data);
+      actualizarSyncDot('ok');
+      mostrarToast('✅ Producto actualizado', 'ok');
+    })
+    .withFailureHandler(err => {
+      actualizarSyncDot('error');
+      mostrarToast('Error: ' + err, 'err');
+    })
+    .actualizarProductoRapido(filaId, pre, stk);
 }
 
-function abrirVistaBuscados() {
-  document.getElementById('vistaCarpetas').style.display = 'none';
-  document.getElementById('vistaDetalleCategoria').style.display = 'block';
-  document.getElementById('tituloCategoriaActiva').textContent = '🔥 Lo más solicitado';
-  document.getElementById('resumenCategoriaActiva').innerHTML = '';
-  document.getElementById('contenedorPestanas').innerHTML = '';
-  const items = DATOS.buscados || [];
-  document.getElementById('contenedorTablasCategoria').innerHTML = `<div class="card"><div class="table-wrap"><table>
-    <thead><tr><th>Producto</th><th>Veces</th><th>Última vez</th><th>Estado</th><th></th></tr></thead>
-    <tbody>${items.map(b => `<tr>
-      <td><strong>${escHtml(b.producto)}</strong></td><td>${b.veces}</td><td>${escHtml(b.ultimaFecha)}</td>
-      <td>${escHtml(b.estado)}</td>
-      <td><button type="button" class="btn btn-exito btn-sm" onclick="marcarSurtidoUI(${b.fila})">✓</button>
-          <button type="button" class="btn btn-peligro btn-sm" onclick="eliminarBuscadoUI(${b.fila})">✕</button></td>
-    </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;">Sin registros.</td></tr>'}</tbody>
-  </table></div></div>`;
-}
-
-function marcarSurtidoUI(id) {
-  google.script.run.withSuccessHandler(data => { aplicarDatos(data); abrirVistaBuscados(); }).marcarBuscadoSurtido(id);
-}
 function eliminarBuscadoUI(id) {
-  google.script.run.withSuccessHandler(data => { aplicarDatos(data); abrirVistaBuscados(); }).eliminarBuscado(id);
+  if (!confirm('¿Quitar este producto de Lo más solicitado?')) return;
+  google.script.run
+    .withSuccessHandler(data => { aplicarDatos(data); mostrarToast('Eliminado de solicitados', 'warn'); })
+    .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
+    .eliminarProductoBuscado(id);
 }
 
-/* ==================== MODALES PRODUCTO ==================== */
+/* ==================== MODALES: NUEVO / EDITAR PRODUCTO ==================== */
 function actualizarDatalistsModal() {
-  const cats = [...new Set((DATOS.productos || []).map(p => p.categoria))];
-  const pes = [...new Set((DATOS.productos || []).map(p => p.pestana))];
-  const tabs = [...new Set((DATOS.productos || []).map(p => p.tabla))];
-  document.getElementById('dl-categorias').innerHTML = cats.map(c => `<option value="${escHtml(c)}">`).join('');
-  document.getElementById('dl-pestanas').innerHTML = pes.map(c => `<option value="${escHtml(c)}">`).join('');
-  document.getElementById('dl-tablas').innerHTML = tabs.map(c => `<option value="${escHtml(c)}">`).join('');
+  const prods = DATOS.productos || [];
+  const cats = [...new Set(prods.map(p => p.categoria).filter(Boolean))].sort();
+  const catSel = document.getElementById('npCat')?.value.trim() || '';
+  const prodsCat = catSel ? prods.filter(p => p.categoria === catSel) : prods;
+  const pess = [...new Set(prodsCat.map(p => p.pestana).filter(Boolean))].sort();
+  const pesSel = document.getElementById('npPes')?.value.trim() || '';
+  const prodsPes = pesSel ? prodsCat.filter(p => p.pestana === pesSel) : prodsCat;
+  const tabs = [...new Set(prodsPes.map(p => p.tabla).filter(Boolean))].sort();
+
+  const fill = (id, arr) => {
+    const dl = document.getElementById(id);
+    if (dl) dl.innerHTML = arr.map(v => `<option value="${escHtml(v)}">`).join('');
+  };
+  fill('dl-categorias', cats);
+  fill('dl-pestanas', pess);
+  fill('dl-tablas', tabs);
 }
 
 function abrirModalNuevoProducto() {
-  actualizarDatalistsModal();
-  document.getElementById('npCat').value = (categoriaActiva && categoriaActiva !== '__INVENTARIO_HOY__') ? categoriaActiva : '';
-  document.getElementById('npPes').value = pestanaActivaCat || 'General';
-  document.getElementById('npTab').value = 'General';
+  document.getElementById('npCat').value = (categoriaActiva && categoriaActiva !== '__BUSCADOS__' && categoriaActiva !== '__INV_HOY__') ? categoriaActiva : '';
+  document.getElementById('npPes').value = pestanaActiva || '';
+  document.getElementById('npTab').value = '';
   document.getElementById('npNom').value = '';
   document.getElementById('npPre').value = '';
   document.getElementById('npCant').value = 1;
-  document.getElementById('modalNuevoProducto').classList.add('abierto');
+  actualizarDatalistsModal();
+  document.getElementById('modalNuevoProducto')?.classList.add('abierto');
 }
-function cerrarModalNuevoProducto() { document.getElementById('modalNuevoProducto').classList.remove('abierto'); }
+
+function cerrarModalNuevoProducto() {
+  document.getElementById('modalNuevoProducto')?.classList.remove('abierto');
+}
 
 function crearProducto() {
   const cat = document.getElementById('npCat').value.trim() || 'General';
   const pes = document.getElementById('npPes').value.trim() || 'General';
   const tab = document.getElementById('npTab').value.trim() || 'General';
   const nom = document.getElementById('npNom').value.trim();
-  const pre = Math.round(Number(document.getElementById('npPre').value) || 0);
+  const pre = Math.max(0, Number(document.getElementById('npPre').value) || 0);
   const cant = Math.max(0, Number(document.getElementById('npCant').value) || 0);
-  if (!nom) { mostrarToast('Escribe el nombre del producto', 'warn'); return; }
 
+  if (!nom) { mostrarToast('Escribe el nombre del producto', 'warn'); return; }
+  actualizarSyncDot('syncing', 'Creando producto...');
   google.script.run
-    .withSuccessHandler(data => { cerrarModalNuevoProducto(); aplicarDatos(data); mostrarToast('✅ Producto creado', 'ok'); })
-    .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
-    .agregarProducto(cat, pes, tab, nom, pre, cant);
+    .withSuccessHandler(data => {
+      cerrarModalNuevoProducto();
+      aplicarDatos(data);
+      actualizarSyncDot('ok');
+      mostrarToast(`✅ "${nom}" agregado al catálogo`, 'ok');
+    })
+    .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
+    .agregarProductoNuevo(cat, pes, tab, nom, pre, cant);
 }
 
 function abrirModalEditarProducto(filaId) {
-  const p = (DATOS.productos || []).find(x => x.fila === filaId);
+  const p = (DATOS.productos || []).find(it => it.fila === filaId);
   if (!p) return;
-  actualizarDatalistsModal();
   document.getElementById('epFila').value = p.fila;
-  document.getElementById('epCat').value = p.categoria;
-  document.getElementById('epPes').value = p.pestana;
-  document.getElementById('epTab').value = p.tabla;
-  document.getElementById('epNom').value = p.nombre;
-  document.getElementById('epPre').value = p.precio;
-  document.getElementById('epCant').value = p.cantidad;
-  document.getElementById('modalEditarProducto').classList.add('abierto');
+  document.getElementById('epCat').value = p.categoria || '';
+  document.getElementById('epPes').value = p.pestana || '';
+  document.getElementById('epTab').value = p.tabla || '';
+  document.getElementById('epNom').value = p.nombre || '';
+  document.getElementById('epPre').value = p.precio || 0;
+  document.getElementById('epCant').value = p.cantidad || 0;
+  actualizarDatalistsModal();
+  document.getElementById('modalEditarProducto')?.classList.add('abierto');
 }
-function cerrarModalEditarProducto() { document.getElementById('modalEditarProducto').classList.remove('abierto'); }
+
+function cerrarModalEditarProducto() {
+  document.getElementById('modalEditarProducto')?.classList.remove('abierto');
+}
 
 function guardarEdicionProductoModal() {
-  const id = Number(document.getElementById('epFila').value);
+  const fila = Number(document.getElementById('epFila').value);
   const cat = document.getElementById('epCat').value.trim() || 'General';
   const pes = document.getElementById('epPes').value.trim() || 'General';
   const tab = document.getElementById('epTab').value.trim() || 'General';
   const nom = document.getElementById('epNom').value.trim();
-  const pre = Math.round(Number(document.getElementById('epPre').value) || 0);
+  const pre = Math.max(0, Number(document.getElementById('epPre').value) || 0);
   const cant = Math.max(0, Number(document.getElementById('epCant').value) || 0);
+
+  if (!nom) { mostrarToast('El nombre no puede estar vacío', 'warn'); return; }
+  actualizarSyncDot('syncing', 'Actualizando...');
   google.script.run
-    .withSuccessHandler(data => { cerrarModalEditarProducto(); aplicarDatos(data); mostrarToast('✅ Cambios guardados', 'ok'); })
-    .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
-    .editarDetallesProducto(id, cat, pes, tab, nom, pre, cant);
+    .withSuccessHandler(data => {
+      cerrarModalEditarProducto();
+      aplicarDatos(data);
+      actualizarSyncDot('ok');
+      mostrarToast('✅ Cambios guardados', 'ok');
+    })
+    .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
+    .editarProductoCompleto(fila, cat, pes, tab, nom, pre, cant);
 }
 
 function eliminarProductoDesdeModal() {
-  const id = Number(document.getElementById('epFila').value);
-  if (!confirm('¿Eliminar este producto del catálogo?')) return;
+  const fila = Number(document.getElementById('epFila').value);
+  const nom = document.getElementById('epNom').value.trim();
+  if (!confirm(`¿Eliminar "${nom}" del catálogo?`)) return;
   google.script.run
-    .withSuccessHandler(data => { cerrarModalEditarProducto(); aplicarDatos(data); mostrarToast('Producto eliminado', 'warn'); })
+    .withSuccessHandler(data => {
+      cerrarModalEditarProducto();
+      aplicarDatos(data);
+      mostrarToast(`🗑️ "${nom}" eliminado`, 'warn');
+    })
     .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
-    .eliminarProductoCatalogo(id);
+    .eliminarProductoCatalogo(fila);
+}
+
+/* ==================== MODAL EDITAR FECHA Y HORA ==================== */
+function abrirModalEditarFechaHora(tipo, id, fechaIso, hora) {
+  document.getElementById('efhTipo').value = tipo;
+  document.getElementById('efhId').value = id;
+  document.getElementById('efhFecha').value = String(fechaIso || '').slice(0, 10);
+  document.getElementById('efhHora').value = String(hora || '').slice(0, 5);
+  document.getElementById('tituloModalFechaHora').textContent = tipo === 'compra' ? '✏️ Editar Fecha de Compra' : '✏️ Editar Fecha de Venta';
+  document.getElementById('modalEditarFechaHora')?.classList.add('abierto');
+}
+
+function cerrarModalFechaHora() {
+  document.getElementById('modalEditarFechaHora')?.classList.remove('abierto');
+}
+
+function guardarFechaHoraModal() {
+  const tipo = document.getElementById('efhTipo').value;
+  const id = document.getElementById('efhId').value;
+  const fecha = document.getElementById('efhFecha').value;
+  const hora = document.getElementById('efhHora').value;
+  if (!fecha) { mostrarToast('Selecciona una fecha válida', 'warn'); return; }
+
+  actualizarSyncDot('syncing', 'Actualizando fecha...');
+  const fn = tipo === 'compra' ? 'actualizarFechaHoraCompra' : 'actualizarFechaHoraVenta';
+  if (typeof google.script.run[fn] === 'function') {
+    google.script.run
+      .withSuccessHandler(data => {
+        cerrarModalFechaHora();
+        aplicarDatos(data);
+        actualizarSyncDot('ok');
+        mostrarToast('✅ Fecha y hora actualizadas', 'ok');
+      })
+      .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
+      [fn](id, fecha, hora);
+  } else {
+    cerrarModalFechaHora();
+    mostrarToast('Función de actualización no disponible en api_supabase.js', 'warn');
+  }
 }
 
 /* ==================== PÁGINA 5: PROVEEDORES Y COMPRAS ==================== */
-function ocultarFabWhatsApp() {
-  const fab = document.getElementById('fabNuevoProducto');
-  if (fab && paginaActual === 'p5') {
-    fab.className = 'fab-nuevo-prod';
-    fab.innerHTML = '+ Producto';
-    fab.style.padding = '';
-    fab.style.width = '';
-    fab.style.height = '';
-    fab.onclick = () => abrirModalNuevoProducto();
-  }
-}
-
-function mostrarFabWhatsApp(telefono, nombre) {
-  const fab = document.getElementById('fabNuevoProducto');
-  if (!fab) return;
-  const soloDigitos = String(telefono || '').replace(/\D/g, '');
-  if (!soloDigitos) {
-    ocultarFabWhatsApp();
-    return;
-  }
-  const telFinal = soloDigitos.length === 8 ? `504${soloDigitos}` : soloDigitos;
-  const msg = encodeURIComponent(`Hola ${nombre}, te escribo de la pulpería para realizar un pedido.`);
-  fab.className = 'fab-nuevo-prod visible fab-whatsapp';
-  fab.innerHTML = ICONO_WHATSAPP_SVG;
-  fab.style.padding = '0';
-  fab.style.width = '54px';
-  fab.style.height = '54px';
-  fab.style.justifyContent = 'center';
-  fab.title = `Enviar WhatsApp a ${nombre}`;
-  fab.onclick = () => window.open(`https://wa.me/${telFinal}?text=${msg}`, '_blank', 'noopener');
-}
-
 function cambiarSubVistaProv(vista) {
-  document.getElementById('subProvCompra').style.display = vista === 'compra' ? 'block' : 'none';
-  document.getElementById('subProvPedidos').style.display = vista === 'pedidos' ? 'block' : 'none';
-  document.getElementById('subProvLista').style.display = vista === 'lista' ? 'block' : 'none';
+  subVistaProv = vista;
   document.getElementById('tabProvCompra').classList.toggle('activa', vista === 'compra');
   document.getElementById('tabProvPedidos').classList.toggle('activa', vista === 'pedidos');
   document.getElementById('tabProvLista').classList.toggle('activa', vista === 'lista');
-  if (vista !== 'lista') ocultarFabWhatsApp();
-  if (vista === 'pedidos') renderPedidosGenerales();
-  if (vista === 'lista') renderListaProveedores();
+  document.getElementById('subProvCompra').style.display = vista === 'compra' ? 'block' : 'none';
+  document.getElementById('subProvPedidos').style.display = vista === 'pedidos' ? 'block' : 'none';
+  document.getElementById('subProvLista').style.display = vista === 'lista' ? 'block' : 'none';
+  renderSeccionProveedores();
 }
 
 function renderSeccionProveedores() {
-  const bar = document.getElementById('chipsProveedoresCompra');
-  if (bar) {
-    bar.innerHTML = (DATOS.proveedores || []).map(p =>
-      `<button type="button" class="chip-prov" onclick="document.getElementById('inputProvCompra').value='${escHtml(p.nombre).replace(/'/g, "\\'")}'">${escHtml(p.nombre)}</button>`
-    ).join('');
-  }
-  const sel = document.getElementById('filtroProvPedidos');
-  if (sel) {
-    const val = sel.value;
-    sel.innerHTML = '<option value="">Todos los proveedores</option>' +
-      (DATOS.proveedores || []).map(p => `<option value="${escHtml(p.nombre)}">${escHtml(p.nombre)}</option>`).join('');
-    sel.value = val;
-  }
+  renderChipsProveedoresCompra();
   renderAlertasStock();
   renderPedidosGenerales();
-  renderListaProveedores();
+  renderGridProveedores();
+}
+
+function renderChipsProveedoresCompra() {
+  const cont = document.getElementById('chipsProveedoresCompra');
+  if (!cont) return;
+  const provs = DATOS.proveedores || [];
+  cont.innerHTML = provs.map(p => `<button type="button" class="chip-prov" onclick="elegirChipProvCompra('${escHtml(p.nombre).replace(/'/g, "\\'")}', this)">${escHtml(p.nombre)}</button>`).join('');
+
+  const sel = document.getElementById('filtroProvPedidos');
+  if (sel) {
+    const valAct = sel.value;
+    sel.innerHTML = '<option value="">Todos los proveedores</option>' +
+      provs.map(p => `<option value="${escHtml(p.nombre)}">${escHtml(p.nombre)}</option>`).join('');
+    sel.value = valAct;
+  }
+}
+
+function elegirChipProvCompra(nombre, btn) {
+  document.getElementById('inputProvCompra').value = nombre;
+  document.querySelectorAll('#chipsProveedoresCompra .chip-prov').forEach(c => c.classList.remove('activo'));
+  btn?.classList.add('activo');
 }
 
 function alEscribirProdCompra() {
-  const q = document.getElementById('busquedaProdCompra').value;
-  document.getElementById('clearProdCompra')?.classList.toggle('visible', q.length > 0);
-  prodCompraSel = null;
+  const val = document.getElementById('busquedaProdCompra')?.value || '';
+  document.getElementById('clearProdCompra')?.classList.toggle('visible', val.length > 0);
+  productoSeleccionadoCompra = null;
   filtrarSugerenciasCompra();
 }
+
 function limpiarProdCompra() {
-  document.getElementById('busquedaProdCompra').value = '';
+  const inp = document.getElementById('busquedaProdCompra');
+  if (!inp) return;
+  inp.value = '';
   document.getElementById('clearProdCompra')?.classList.remove('visible');
   document.getElementById('sugerenciasCompra')?.classList.remove('visible');
-  prodCompraSel = null;
+  productoSeleccionadoCompra = null;
+  inp.focus();
 }
+
 function filtrarSugerenciasCompra() {
   const cont = document.getElementById('sugerenciasCompra');
-  const q = document.getElementById('busquedaProdCompra').value.trim();
+  const q = document.getElementById('busquedaProdCompra')?.value.trim() || '';
   if (!cont) return;
-  if (!q) { cont.classList.remove('visible'); return; }
-  const matches = (DATOS.productos || []).filter(p => coincideBusqueda(`${p.nombre} ${p.categoria}`, q)).slice(0, 10);
-  cont.innerHTML = matches.map(p => `<div class="resultado-item" onclick="selProdCompra(${p.fila})">
-    <div><div class="resultado-nombre">${escHtml(p.nombre)}</div><div class="resultado-meta">Stock: ${p.cantidad} · Venta: ${fmtL(p.precio)}</div></div>
-  </div>`).join('');
-  cont.classList.toggle('visible', matches.length > 0);
+  if (!q) { cont.classList.remove('visible'); cont.innerHTML = ''; return; }
+
+  const matches = (DATOS.productos || [])
+    .filter(p => coincideBusqueda(`${p.nombre} ${p.categoria}`, q))
+    .slice(0, 10);
+
+  if (!matches.length) {
+    cont.classList.remove('visible');
+    cont.innerHTML = '';
+    return;
+  }
+
+  cont.innerHTML = matches.map(p => `
+    <div class="resultado-item" onclick="seleccionarProdCompra(${p.fila})">
+      <div>
+        <div class="resultado-nombre">${escHtml(p.nombre)}</div>
+        <div class="resultado-meta">${escHtml(p.categoria)} · Stock actual: ${p.cantidad}</div>
+      </div>
+      <div class="resultado-precio">Venta: ${fmtL(p.precio)}</div>
+    </div>
+  `).join('');
+  cont.classList.add('visible');
 }
-function selProdCompra(filaId) {
-  const p = (DATOS.productos || []).find(x => x.fila === filaId);
+
+function seleccionarProdCompra(filaId) {
+  const p = (DATOS.productos || []).find(it => it.fila === filaId);
   if (!p) return;
-  prodCompraSel = p;
+  productoSeleccionadoCompra = p;
   document.getElementById('busquedaProdCompra').value = p.nombre;
   document.getElementById('sugerenciasCompra')?.classList.remove('visible');
+  document.getElementById('cantCompra').focus();
 }
 
 function agregarItemCompra() {
   const nom = document.getElementById('busquedaProdCompra').value.trim();
   const cant = Math.max(1, Number(document.getElementById('cantCompra').value) || 1);
-  const costo = Number(document.getElementById('costoTotalCompra').value) || 0;
-  if (!nom || costo <= 0) { mostrarToast('Ingresa producto y costo total', 'warn'); return; }
-  const pv = prodCompraSel ? prodCompraSel.precio : 0;
-  const cu = costo / cant;
-  const margen = pv > 0 ? Math.round(((pv - cu) / pv) * 100) : null;
-  carritoCompra.push({ fila: prodCompraSel ? prodCompraSel.fila : null, nombre: nom, cantidad: cant, costoTotal: costo, precioVenta: pv, margen });
-  limpiarProdCompra();
+  const costoTot = Number(document.getElementById('costoTotalCompra').value) || 0;
+  if (!nom) { mostrarToast('Escribe o elige un producto', 'warn'); return; }
+  if (costoTot <= 0) { mostrarToast('Ingresa el costo total', 'warn'); return; }
+
+  const cu = costoTot / cant;
+  const pVenta = productoSeleccionadoCompra ? Number(productoSeleccionadoCompra.precio) || 0 : 0;
+  carritoCompra.push({
+    fila: productoSeleccionadoCompra ? productoSeleccionadoCompra.fila : null,
+    producto: nom,
+    cantidad: cant,
+    costoUnitario: cu,
+    costoTotal: costoTot,
+    precioVenta: pVenta
+  });
+
+  document.getElementById('cantCompra').value = 1;
   document.getElementById('costoTotalCompra').value = '';
+  limpiarProdCompra();
+  renderCarritoCompra();
+}
+
+function eliminarItemCompra(idx) {
+  carritoCompra.splice(idx, 1);
   renderCarritoCompra();
 }
 
 function renderCarritoCompra() {
-  const tb = document.getElementById('tablaCarritoCompra');
+  const tbody = document.getElementById('tablaCarritoCompra');
+  if (!tbody) return;
   if (!carritoCompra.length) {
-    tb.innerHTML = '<tr><td colspan="6" style="text-align:center; opacity:0.6;">Agrega productos para armar la compra.</td></tr>';
-  } else {
-    tb.innerHTML = carritoCompra.map((it, i) => `<tr>
-      <td><strong>${escHtml(it.nombre)}</strong></td><td>${it.cantidad}</td>
-      <td>${fmtLDec(it.costoTotal / it.cantidad)}</td><td><strong>${fmtLDec(it.costoTotal)}</strong></td>
-      <td>${it.margen !== null ? it.margen + '%' : '-'}</td>
-      <td><button type="button" class="btn btn-peligro btn-sm" onclick="carritoCompra.splice(${i},1); renderCarritoCompra();">✕</button></td>
-    </tr>`).join('');
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; opacity:0.6;">Agrega productos para armar la compra.</td></tr>';
+    recalcularTotalCompraUI();
+    return;
   }
+
+  tbody.innerHTML = carritoCompra.map((it, i) => {
+    const margen = it.precioVenta > 0 ? Math.round(((it.precioVenta - it.costoUnitario) / it.precioVenta) * 100) : null;
+    const mgHtml = margen !== null ? `<span class="${margen < 15 ? 'margen-bajo' : 'margen-ok'}">${margen}%</span>` : '-';
+    return `<tr>
+      <td><strong>${escHtml(it.producto)}</strong></td>
+      <td>${it.cantidad}</td>
+      <td>L ${it.costoUnitario.toFixed(2)}</td>
+      <td><strong>L ${it.costoTotal.toFixed(2)}</strong></td>
+      <td>${mgHtml}</td>
+      <td><button type="button" class="btn btn-peligro btn-sm" onclick="eliminarItemCompra(${i})">✕</button></td>
+    </tr>`;
+  }).join('');
   recalcularTotalCompraUI();
 }
 
 function recalcularTotalCompraUI() {
-  const sub = carritoCompra.reduce((a, it) => a + it.costoTotal, 0);
-  const trans = Math.max(0, Number(document.getElementById('transporteCompra').value) || 0);
-  document.getElementById('totalCarritoCompra').textContent = fmtLDec(sub + trans);
+  const sub = carritoCompra.reduce((a, it) => a + (Number(it.costoTotal) || 0), 0);
+  const trans = Math.max(0, Number(document.getElementById('transporteCompra')?.value) || 0);
+  const el = document.getElementById('totalCarritoCompra');
+  if (el) el.textContent = 'L ' + (sub + trans).toFixed(2);
 }
 
 function guardarCompraDetallada() {
   if (!carritoCompra.length) { mostrarToast('Agrega al menos un producto', 'warn'); return; }
   const prov = document.getElementById('inputProvCompra').value.trim() || 'General';
   const sumar = document.getElementById('checkSumarInventario').value === 'SI';
-  const trans = Math.max(0, Number(document.getElementById('transporteCompra').value) || 0);
+  const trans = Math.max(0, Number(document.getElementById('transporteCompra')?.value) || 0);
   const fechaCustom = document.getElementById('fechaCompraCustom')?.value || null;
   const horaCustom = document.getElementById('horaCompraCustom')?.value || null;
 
+  actualizarSyncDot('syncing', 'Guardando compra...');
   google.script.run
     .withSuccessHandler(data => {
       carritoCompra = [];
       document.getElementById('transporteCompra').value = 0;
-      const fInp = document.getElementById('fechaCompraCustom');
-      const hInp = document.getElementById('horaCompraCustom');
-      if (fInp) fInp.value = '';
-      if (hInp) hInp.value = '';
+      if (document.getElementById('fechaCompraCustom')) document.getElementById('fechaCompraCustom').value = '';
+      if (document.getElementById('horaCompraCustom')) document.getElementById('horaCompraCustom').value = '';
       renderCarritoCompra();
       aplicarDatos(data);
-      mostrarToast('✅ Compra guardada', 'ok');
+      actualizarSyncDot('ok');
+      mostrarToast('✅ Compra registrada', 'ok');
     })
-    .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
+    .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
     .registrarCompraDetallada(prov, carritoCompra, sumar, trans, fechaCustom, horaCustom);
 }
 
 function toggleAcordeonAlertasStock() {
-  document.getElementById('cuerpoAcordeonAlertas').classList.toggle('abierto');
+  const c = document.getElementById('cuerpoAcordeonAlertas');
+  const i = document.getElementById('iconoAcordeonAlertas');
+  if (!c) return;
+  const ab = c.classList.toggle('abierto');
+  if (i) i.textContent = ab ? '▴' : '▾';
 }
+
 function renderAlertasStock() {
-  const bajos = (DATOS.productos || []).filter(p => p.cantidad <= 2);
-  document.getElementById('badgeContadorAlertas').textContent = `(${bajos.length})`;
-  document.getElementById('tablaAlertasStock').innerHTML = bajos.map(p => `<tr>
-    <td><strong>${escHtml(p.nombre)}</strong></td><td>${escHtml(p.categoria)}</td>
-    <td style="color:var(--peligro); font-weight:700;">${p.cantidad}</td><td></td>
-  </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;">Todo con buen stock.</td></tr>';
-}
+  const tbody = document.getElementById('tablaAlertasStock');
+  const badge = document.getElementById('badgeContadorAlertas');
+  const acAlertas = document.getElementById('acordeonAlertasStock');
+  if (!tbody) return;
 
-function cambiarModoPedidos(m) {
-  modoPedidos = m;
-  ['dia', 'semana', 'mes', 'todos'].forEach(k => {
-    document.getElementById('tabPed' + k.charAt(0).toUpperCase() + k.slice(1)).classList.toggle('activa', k === m);
-  });
-  document.getElementById('wrapPedDia').style.display = m === 'dia' ? 'flex' : 'none';
-  renderPedidosGenerales();
-}
+  const alertas = (DATOS.productos || [])
+    .filter(p => Number(p.cantidad) <= 2)
+    .sort((a, b) => Number(a.cantidad) - Number(b.cantidad));
 
-function agruparComprasPorFactura(lista) {
-  const mapa = new Map();
-  (lista || []).forEach(c => {
-    const clave = `${c.fechaIso || ''}|${c.hora || ''}|${normTxtLocal(c.proveedor || 'General')}`;
-    if (!mapa.has(clave)) {
-      mapa.set(clave, {
-        fechaIso: c.fechaIso,
-        fechaLatam: c.fechaLatam,
-        hora: c.hora,
-        proveedor: c.proveedor || 'General',
-        total: 0,
-        items: []
-      });
-    }
-    const g = mapa.get(clave);
-    g.total += (Number(c.costoTotal) || 0) + (Number(c.transporte) || 0);
-    g.items.push(c);
-  });
-  return Array.from(mapa.values()).sort((a, b) =>
-    `${b.fechaIso} ${b.hora}`.localeCompare(`${a.fechaIso} ${a.hora}`)
-  );
-}
+  if (badge) badge.textContent = `(${alertas.length})`;
+  if (acAlertas) acAlertas.classList.toggle('tiene-alertas', alertas.length > 0);
 
-function renderPedidosGenerales() {
-  const tb = document.getElementById('tablaPedidosGenerales');
-  if (!tb) return;
-  const provF = document.getElementById('filtroProvPedidos').value;
-  let lista = DATOS.compras || [];
-  if (provF) lista = lista.filter(c => c.proveedor === provF);
-  if (modoPedidos === 'dia') {
-    const f = document.getElementById('inputPedDia').value || DATOS.hoyIso;
-    lista = lista.filter(c => c.fechaIso === f);
-  }
-
-  const facturas = agruparComprasPorFactura(lista);
-  const tot = lista.reduce((a, c) => a + (Number(c.costoTotal) || 0) + (Number(c.transporte) || 0), 0);
-  document.getElementById('totalPedidosFiltrados').textContent = fmtL(tot);
-  document.getElementById('cantPedidosFiltrados').textContent = `${facturas.length} ${facturas.length === 1 ? 'factura' : 'facturas'}`;
-
-  if (!facturas.length) {
-    tb.innerHTML = '<tr><td colspan="5" style="text-align:center; opacity:0.6;">Sin compras.</td></tr>';
+  if (!alertas.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Todo tu inventario tiene stock suficiente.</td></tr>';
     return;
   }
 
-  tb.innerHTML = facturas.map((g, idx) => {
-    const detId = `det_ped_${idx}`;
-    const esGrupo = g.items.length > 1;
-    const resumen = esGrupo ? `${g.items.length} productos` : `${g.items[0].cantidad}x ${g.items[0].producto}`;
-    const idRef = g.items[0].fila;
-    return `
-      <tr style="cursor:pointer;" onclick="toggleDetalleGrupo('${detId}')">
-        <td style="white-space:nowrap;">${escHtml(g.fechaLatam)}<br><small style="opacity:0.72;">${escHtml(g.hora)}</small></td>
-        <td><strong>${escHtml(g.proveedor)}</strong></td>
-        <td>${escHtml(resumen)}</td>
-        <td><strong>${fmtL(g.total)}</strong></td>
-        <td onclick="event.stopPropagation()" style="white-space:nowrap;">
-          ${esGrupo
-            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">Detalle ▾</button>`
-            : `<button type="button" class="btn-edit-prod-card" title="Editar fecha y hora"
-                 onclick="abrirModalEditarFechaHora('compra', '${idRef}', '${escHtml(g.fechaIso)}', '${escHtml(g.hora)}')">✏️</button>
-               <button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${idRef})" title="Eliminar">✕</button>`}
-        </td>
-      </tr>
-      <tr id="${detId}" class="fila-detalle-hist" style="display:none;">
-        <td colspan="5">
-          <div class="detalle-hist-box">
-            <div class="detalle-hist-titulo">
-              <span>${escHtml(g.proveedor)} · ${escHtml(g.fechaLatam)} ${escHtml(g.hora)} (${g.items.length} ${g.items.length === 1 ? 'ítem' : 'ítems'})</span>
-            </div>
-            ${g.items.map(it => {
-              const sub = (Number(it.costoTotal) || 0) + (Number(it.transporte) || 0);
-              return `<div class="detalle-hist-item">
-                <span><strong>${escHtml(it.producto)}</strong> · <span style="color:#94a3b8;">Cant:</span> <strong>${it.cantidad}</strong> · <span style="color:#94a3b8;">C. unit:</span> <strong>${fmtLDec(it.costoUnitario)}</strong>${it.transporte ? ` · <span style="color:#94a3b8;">Envío:</span> <strong>${fmtLDec(it.transporte)}</strong>` : ''}</span>
-                <span style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                  <strong>${fmtL(sub)}</strong>
-                  <button type="button" class="btn-edit-prod-card" title="Editar fecha y hora"
-                    onclick="abrirModalEditarFechaHora('compra', '${it.fila}', '${escHtml(it.fechaIso)}', '${escHtml(it.hora)}')">✏️</button>
-                  <button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${it.fila})" title="Eliminar ítem">✕</button>
-                </span>
-              </div>`;
-            }).join('')}
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join('');
+  tbody.innerHTML = alertas.slice(0, 40).map(p => `
+    <tr>
+      <td><strong>${escHtml(p.nombre)}</strong></td>
+      <td>${escHtml(p.categoria)}</td>
+      <td style="color:${Number(p.cantidad) <= 0 ? 'var(--peligro)' : 'var(--alerta)'}; font-weight:700;">${p.cantidad}</td>
+      <td><button type="button" class="btn btn-sec btn-sm" onclick="seleccionarProdCompra(${p.fila}); cambiarSubVistaProv('compra');">+ Pedir</button></td>
+    </tr>
+  `).join('');
 }
 
-function toggleAcordeonNuevoProv() { document.getElementById('cuerpoAcordeonNuevoProv').classList.toggle('abierto'); }
+function cambiarModoPedidos(modo) {
+  modoPedidos = modo;
+  ['Dia', 'Semana', 'Mes', 'Todos'].forEach(m => {
+    document.getElementById('tabPed' + m)?.classList.toggle('activa', modo === m.toLowerCase());
+  });
+  document.getElementById('wrapPedDia').style.display = modo === 'dia' ? 'flex' : 'none';
+  renderPedidosGenerales();
+}
+
+function renderPedidosGenerales() {
+  const tbody = document.getElementById('tablaPedidosGenerales');
+  if (!tbody) return;
+  let lista = DATOS.compras || [];
+
+  if (modoPedidos === 'dia') {
+    const f = document.getElementById('inputPedDia')?.value || DATOS.hoyIso;
+    lista = lista.filter(c => c.fechaIso === f);
+  } else if (modoPedidos === 'semana') {
+    const lim = new Date();
+    lim.setDate(lim.getDate() - 7);
+    const limIso = lim.toISOString().slice(0, 10);
+    lista = lista.filter(c => c.fechaIso >= limIso);
+  } else if (modoPedidos === 'mes') {
+    const mes = (DATOS.hoyIso || '').slice(0, 7);
+    lista = lista.filter(c => String(c.fechaIso).startsWith(mes));
+  }
+
+  const provF = document.getElementById('filtroProvPedidos')?.value || '';
+  if (provF) lista = lista.filter(c => normTxtLocal(c.proveedor) === normTxtLocal(provF));
+
+  const tot = lista.reduce((a, c) => a + (Number(c.costoTotal) || 0) + (Number(c.transporte) || 0), 0);
+  document.getElementById('totalPedidosFiltrados').textContent = 'L ' + tot.toFixed(2);
+  document.getElementById('cantPedidosFiltrados').textContent = `${lista.length} compras`;
+
+  if (!lista.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; opacity:0.6;">Sin compras en este período.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = lista.map(c => `
+    <tr>
+      <td style="white-space:nowrap;">${escHtml(c.fechaLatam)}<br><small style="opacity:0.7;">${escHtml(c.hora || '')}</small></td>
+      <td><strong>${escHtml(c.proveedor)}</strong></td>
+      <td>${c.cantidad}x ${escHtml(c.producto)}${c.transporte ? `<br><small style="opacity:0.7;">+ Flete L ${Number(c.transporte).toFixed(2)}</small>` : ''}</td>
+      <td style="color:var(--peligro); font-weight:700;">L ${((Number(c.costoTotal) || 0) + (Number(c.transporte) || 0)).toFixed(2)}</td>
+      <td style="white-space:nowrap;">
+        <button type="button" class="btn-edit-prod-card" title="Editar fecha" onclick="abrirModalEditarFechaHora('compra', '${c.fila}', '${escHtml(c.fechaIso)}', '${escHtml(c.hora || '')}')">✏️</button>
+        <button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${c.fila})">✕</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function toggleAcordeonNuevoProv() {
+  const c = document.getElementById('cuerpoAcordeonNuevoProv');
+  const i = document.getElementById('iconoAcordeonNuevoProv');
+  if (!c) return;
+  const ab = c.classList.toggle('abierto');
+  if (i) i.textContent = ab ? '▴' : '▾';
+}
+
 function crearProveedor() {
   const nom = document.getElementById('provNombre').value.trim();
   const tel = document.getElementById('provTel').value.trim();
   const dias = document.getElementById('provDias').value.trim();
-  if (!nom) return;
+  if (!nom) { mostrarToast('Escribe el nombre del proveedor', 'warn'); return; }
   google.script.run
-    .withSuccessHandler(data => { aplicarDatos(data); mostrarToast('✅ Proveedor guardado', 'ok'); })
-    .guardarProveedor(nom, tel, dias, '');
+    .withSuccessHandler(data => {
+      document.getElementById('provNombre').value = '';
+      document.getElementById('provTel').value = '';
+      document.getElementById('provDias').value = '';
+      aplicarDatos(data);
+      mostrarToast('✅ Proveedor guardado', 'ok');
+    })
+    .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
+    .guardarProveedor(nom, tel, dias);
 }
-function renderListaProveedores() {
+
+function renderGridProveedores() {
   const grid = document.getElementById('gridProveedores');
+  const lbl = document.getElementById('contadorProveedoresLabel');
   if (!grid) return;
   const provs = DATOS.proveedores || [];
-  document.getElementById('contadorProveedoresLabel').textContent = `${provs.length} registrados`;
-  grid.innerHTML = provs.map(p => {
-    const nomEsc = escHtml(p.nombre).replace(/'/g, "\\'");
-    return `<div class="tarjeta-lista" onclick="abrirDetalleProveedor('${nomEsc}')">
-      <div><span class="nombre">${escHtml(p.nombre)}</span><span class="sub">${escHtml(p.telefono || 'Sin tel')} · ${escHtml(p.dias || 'Sin días')}</span></div>
-      <span class="icono">🚚</span>
-    </div>`;
-  }).join('') || '<p style="opacity:0.6;">Sin proveedores registrados.</p>';
+  if (lbl) lbl.textContent = `${provs.length} registrados`;
+
+  if (!provs.length) {
+    grid.innerHTML = '<p style="opacity:0.7;">Aún no tienes proveedores registrados.</p>';
+    return;
+  }
+
+  grid.innerHTML = provs.map(p => `
+    <div class="tarjeta-lista ${proveedorDetalleActivo === p.nombre ? 'seleccionada' : ''}" onclick="abrirDetalleProveedor('${escHtml(p.nombre).replace(/'/g, "\\'")}')">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span class="icono">🚚</span>
+        <div>
+          <span class="nombre">${escHtml(p.nombre)}</span>
+          <span class="sub">${escHtml(p.dias || 'Sin días')} · ${escHtml(p.telefono || 'Sin tel.')}</span>
+        </div>
+      </div>
+      <span style="opacity:0.55;">→</span>
+    </div>
+  `).join('');
 }
 
 function abrirDetalleProveedor(nombre) {
-  const p = (DATOS.proveedores || []).find(x => x.nombre === nombre);
-  if (!p) return;
-  const card = document.getElementById('detalleProveedorCard');
-  document.getElementById('tituloProveedorDetalle').textContent = `🚚 ${p.nombre}`;
-  document.getElementById('metaProveedorDetalle').textContent = `${p.telefono || 'Sin teléfono'} · Visita: ${p.dias || 'Sin definir'}`;
+  proveedorDetalleActivo = nombre;
+  const prov = (DATOS.proveedores || []).find(p => p.nombre === nombre);
+  if (!prov) return;
 
-  const comprasProv = (DATOS.compras || []).filter(c => normTxtLocal(c.proveedor) === normTxtLocal(p.nombre));
-  const facturas = agruparComprasPorFactura(comprasProv);
-  const tb = document.getElementById('tablaComprasProveedor');
+  document.getElementById('detalleProveedorCard').style.display = 'block';
+  document.getElementById('tituloProveedorDetalle').textContent = prov.nombre;
+  document.getElementById('metaProveedorDetalle').textContent = `Tel: ${prov.telefono || 'No registrado'} · Días: ${prov.dias || 'No definidos'}`;
 
-  if (!facturas.length) {
-    tb.innerHTML = '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin compras registradas con este proveedor.</td></tr>';
-  } else {
-    tb.innerHTML = facturas.map((g, idx) => {
-      const detId = `det_prov_${idx}`;
-      const esGrupo = g.items.length > 1;
-      const resumen = esGrupo ? `${g.items.length} productos` : `${g.items[0].cantidad}x ${g.items[0].producto}`;
-      const idRef = g.items[0].fila;
-      return `
-        <tr style="cursor:pointer;" onclick="toggleDetalleGrupo('${detId}')">
-          <td style="white-space:nowrap;">${escHtml(g.fechaLatam)}<br><small style="opacity:0.72;">${escHtml(g.hora)}</small></td>
-          <td>${escHtml(resumen)}</td>
-          <td><strong>${fmtL(g.total)}</strong></td>
-          <td onclick="event.stopPropagation()" style="white-space:nowrap; text-align:right;">
-            ${esGrupo
-              ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">Detalle ▾</button>`
-              : `<button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${idRef})" title="Eliminar">✕</button>`}
-          </td>
-        </tr>
-        <tr id="${detId}" class="fila-detalle-hist" style="display:none;">
-          <td colspan="4">
-            <div class="detalle-hist-box">
-              <div class="detalle-hist-titulo">
-                <span>${escHtml(g.proveedor)} · ${escHtml(g.fechaLatam)} ${escHtml(g.hora)} (${g.items.length} ${g.items.length === 1 ? 'ítem' : 'ítems'})</span>
-              </div>
-              ${g.items.map(it => {
-                const sub = (Number(it.costoTotal) || 0) + (Number(it.transporte) || 0);
-                return `<div class="detalle-hist-item">
-                  <span><strong>${escHtml(it.producto)}</strong> · <span style="color:#94a3b8;">Cant:</span> <strong>${it.cantidad}</strong> · <span style="color:#94a3b8;">C. unit:</span> <strong>${fmtLDec(it.costoUnitario)}</strong>${it.transporte ? ` · <span style="color:#94a3b8;">Envío:</span> <strong>${fmtLDec(it.transporte)}</strong>` : ''}</span>
-                  <span style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                    <strong>${fmtL(sub)}</strong>
-                    <button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${it.fila})" title="Eliminar ítem">✕</button>
-                  </span>
-                </div>`;
-              }).join('')}
-            </div>
-          </td>
-        </tr>
-      `;
-    }).join('');
+  const compras = (DATOS.compras || []).filter(c => normTxtLocal(c.proveedor) === normTxtLocal(nombre));
+  const tbody = document.getElementById('tablaComprasProveedor');
+  tbody.innerHTML = compras.length ? compras.map(c => `
+    <tr>
+      <td>${escHtml(c.fechaLatam)} ${escHtml(c.hora || '')}</td>
+      <td>${c.cantidad}x ${escHtml(c.producto)}</td>
+      <td style="font-weight:700; color:var(--peligro);">L ${((Number(c.costoTotal) || 0) + (Number(c.transporte) || 0)).toFixed(2)}</td>
+      <td><button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${c.fila})">✕</button></td>
+    </tr>
+  `).join('') : '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin compras registradas con este proveedor.</td></tr>';
+
+  const fab = document.getElementById('fabNuevoProducto');
+  if (fab && paginaActual === 'p5') {
+    const telLimpio = String(prov.telefono || '').replace(/\D/g, '');
+    if (telLimpio) {
+      fab.className = 'fab-nuevo-prod visible fab-whatsapp';
+      fab.innerHTML = '💬 WhatsApp';
+      fab.onclick = () => window.open(`https://wa.me/504${telLimpio}`, '_blank');
+    } else {
+      fab.className = 'fab-nuevo-prod visible fab-whatsapp-sin-tel';
+      fab.innerHTML = '⚠️ Sin WhatsApp';
+      fab.onclick = () => mostrarToast('Agrega el teléfono del proveedor para abrir WhatsApp', 'warn');
+    }
   }
-
-  card.style.display = 'block';
-  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-
-  mostrarFabWhatsApp(p.telefono, p.nombre);
+  renderGridProveedores();
 }
 
 function cerrarDetalleProveedor() {
+  proveedorDetalleActivo = null;
   document.getElementById('detalleProveedorCard').style.display = 'none';
-  ocultarFabWhatsApp();
+  const fab = document.getElementById('fabNuevoProducto');
+  if (fab) fab.className = 'fab-nuevo-prod';
+  renderGridProveedores();
 }
 
 /* ==================== PÁGINA 6: GANANCIA Y MÉTRICAS ==================== */
-function cambiarPeriodoEstadisticas(p) {
-  periodoStats = p;
-  ['hoy', 'semana', 'mes', 'todo'].forEach(k => {
-    document.getElementById('tabStat' + k.charAt(0).toUpperCase() + k.slice(1)).classList.toggle('activa', k === p);
-  });
+function cambiarPeriodoEstadisticas(periodo) {
+  periodoEstadisticas = periodo;
+  document.getElementById('tabStatHoy').classList.toggle('activa', periodo === 'hoy');
+  document.getElementById('tabStatSemana').classList.toggle('activa', periodo === 'semana');
+  document.getElementById('tabStatMes').classList.toggle('activa', periodo === 'mes');
+  document.getElementById('tabStatTodo').classList.toggle('activa', periodo === 'todo');
   renderEstadisticas();
 }
 
 function renderEstadisticas() {
-  let ventas = DATOS.todasLasVentas || [];
-  let compras = DATOS.compras || [];
-  if (periodoStats === 'hoy') {
-    ventas = ventas.filter(v => v.fechaIso === DATOS.hoyIso);
-    compras = compras.filter(c => c.fechaIso === DATOS.hoyIso);
-  } else if (periodoStats === 'mes') {
-    const mes = (DATOS.hoyIso || '').slice(0, 7);
-    ventas = ventas.filter(v => String(v.fechaIso).startsWith(mes));
-    compras = compras.filter(c => String(c.fechaIso).startsWith(mes));
-  } else if (periodoStats === 'semana') {
-    const lim = new Date(); lim.setDate(lim.getDate() - 7);
+  const todasVentas = DATOS.todasLasVentas || [];
+  const todasCompras = DATOS.compras || [];
+  let vFilt = todasVentas;
+  let cFilt = todasCompras;
+
+  if (periodoEstadisticas === 'hoy') {
+    vFilt = todasVentas.filter(v => v.fechaIso === DATOS.hoyIso);
+    cFilt = todasCompras.filter(c => c.fechaIso === DATOS.hoyIso);
+  } else if (periodoEstadisticas === 'semana') {
+    const lim = new Date();
+    lim.setDate(lim.getDate() - 7);
     const limIso = lim.toISOString().slice(0, 10);
-    ventas = ventas.filter(v => v.fechaIso >= limIso);
-    compras = compras.filter(c => c.fechaIso >= limIso);
+    vFilt = todasVentas.filter(v => v.fechaIso >= limIso);
+    cFilt = todasCompras.filter(c => c.fechaIso >= limIso);
+  } else if (periodoEstadisticas === 'mes') {
+    const mes = (DATOS.hoyIso || '').slice(0, 7);
+    vFilt = todasVentas.filter(v => String(v.fechaIso).startsWith(mes));
+    cFilt = todasCompras.filter(c => String(c.fechaIso).startsWith(mes));
   }
 
-  const mapaProd = new Map((DATOS.productos || []).map(p => [normTxtLocal(p.nombre), p]));
-  let totVentas = 0, totCosto = 0;
-  const topMap = new Map(), catMap = new Map();
+  const costosMap = obtenerMapaCostosUnitarios();
+  let ventasTot = 0, costoMerc = 0;
+  const mapaProd = new Map();
+  const mapaCat = new Map();
 
-  ventas.forEach(v => {
-    totVentas += v.subtotal;
-    const pInfo = mapaProd.get(normTxtLocal(v.producto));
-    const costo = (pInfo && pInfo.ultimoCosto ? pInfo.ultimoCosto : v.precio * 0.75) * v.cantidad;
-    totCosto += costo;
-    const gan = v.subtotal - costo;
-    const tm = topMap.get(v.producto) || { uds: 0, venta: 0, gan: 0 };
-    tm.uds += v.cantidad; tm.venta += v.subtotal; tm.gan += gan;
-    topMap.set(v.producto, tm);
+  vFilt.forEach(v => {
+    const sub = Number(v.subtotal) || 0;
+    const cant = Number(v.cantidad) || 0;
+    const k = normTxtLocal(v.producto);
+    const cu = costosMap.get(k) || 0;
+    const costo = cu * cant;
+    ventasTot += sub;
+    costoMerc += costo;
 
-    const cm = catMap.get(v.categoria) || { uds: 0, total: 0 };
-    cm.uds += v.cantidad; cm.total += v.subtotal;
-    catMap.set(v.categoria, cm);
+    if (!mapaProd.has(k)) mapaProd.set(k, { nombre: v.producto, uds: 0, venta: 0, gan: 0 });
+    const mp = mapaProd.get(k);
+    mp.uds += cant; mp.venta += sub; mp.gan += (sub - costo);
+
+    const cat = v.categoria || 'General';
+    if (!mapaCat.has(cat)) mapaCat.set(cat, { cat, uds: 0, venta: 0 });
+    const mc = mapaCat.get(cat);
+    mc.uds += cant; mc.venta += sub;
   });
 
-  const totCompras = compras.reduce((a, c) => a + c.costoTotal + (c.transporte || 0), 0);
-  const ganNeta = totVentas - totCosto;
-  const margen = totVentas > 0 ? Math.round((ganNeta / totVentas) * 100) : 0;
+  const comprasTot = cFilt.reduce((a, c) => a + (Number(c.costoTotal) || 0) + (Number(c.transporte) || 0), 0);
+  const ganancia = ventasTot - costoMerc;
+  const margen = ventasTot > 0 ? Math.round((ganancia / ventasTot) * 100) : 0;
 
-  document.getElementById('statVentasTot').textContent = fmtL(totVentas);
-  document.getElementById('statCantVentas').textContent = `${ventas.length} ítems`;
-  document.getElementById('statCostoMerc').textContent = fmtL(totCosto);
-  document.getElementById('statGananciaNeta').textContent = fmtL(ganNeta);
+  document.getElementById('statVentasTot').textContent = fmtL(ventasTot);
+  document.getElementById('statCantVentas').textContent = `${vFilt.length} transacciones`;
+  document.getElementById('statCostoMerc').textContent = fmtL(costoMerc);
+  document.getElementById('statGananciaNeta').textContent = fmtL(ganancia);
   document.getElementById('statMargenProm').textContent = `Margen: ${margen}%`;
-  document.getElementById('statComprasTot').textContent = fmtL(totCompras);
-  document.getElementById('statFlujoNeto').textContent = `Flujo: ${fmtL(totVentas - totCompras)}`;
+  document.getElementById('statComprasTot').textContent = fmtL(comprasTot);
+  document.getElementById('statFlujoNeto').textContent = `Flujo: ${fmtL(ventasTot - comprasTot)}`;
 
-  const topArr = Array.from(topMap.entries()).sort((a, b) => b[1].venta - a[1].venta).slice(0, 8);
-  document.getElementById('tablaTopProductos').innerHTML = topArr.map(([n, d]) => `<tr>
-    <td><strong>${escHtml(n)}</strong></td><td>${d.uds}</td><td>${fmtL(d.venta)}</td><td style="color:var(--exito);">${fmtL(d.gan)}</td>
-  </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;">Sin datos.</td></tr>';
+  const topProd = Array.from(mapaProd.values()).sort((a, b) => b.venta - a.venta).slice(0, 8);
+  document.getElementById('tablaTopProductos').innerHTML = topProd.length
+    ? topProd.map(p => `<tr><td><strong>${escHtml(p.nombre)}</strong></td><td>${p.uds}</td><td>${fmtL(p.venta)}</td><td style="color:var(--exito); font-weight:700;">${fmtL(p.gan)}</td></tr>`).join('')
+    : '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin datos en este período.</td></tr>';
 
-  const catArr = Array.from(catMap.entries()).sort((a, b) => b[1].total - a[1].total);
-  document.getElementById('tablaVentasCategoria').innerHTML = catArr.map(([n, d]) => `<tr>
-    <td><strong>${escHtml(n)}</strong></td><td>${d.uds}</td><td>${fmtL(d.total)}</td>
-  </tr>`).join('') || '<tr><td colspan="3" style="text-align:center;">Sin datos.</td></tr>';
+  const topCat = Array.from(mapaCat.values()).sort((a, b) => b.venta - a.venta);
+  document.getElementById('tablaVentasCategoria').innerHTML = topCat.length
+    ? topCat.map(c => `<tr><td><strong>${escHtml(c.cat)}</strong></td><td>${c.uds}</td><td>${fmtL(c.venta)}</td></tr>`).join('')
+    : '<tr><td colspan="3" style="text-align:center; opacity:0.6;">Sin datos en este período.</td></tr>';
 }

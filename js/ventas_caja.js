@@ -105,19 +105,11 @@ function crearRespaldoDrive() {
 
   fetch(URL_RESPALDO_DRIVE, {
     method: 'POST',
+    mode: 'no-cors',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: payload,
-    redirect: 'follow'
+    body: payload
   })
-    .then(r => r.text())
-    .then(txt => {
-      try {
-        const res = JSON.parse(txt);
-        if (res && res.ok) {
-          mostrarToast(`✅ Guardado en Drive: ${res.nombre}`, 'ok');
-          return;
-        }
-      } catch (_) {}
+    .then(() => {
       mostrarToast('✅ Respaldo enviado a Drive', 'ok');
     })
     .catch(err => {
@@ -211,12 +203,6 @@ function aplicarDatos(data) {
   document.getElementById('resumenBancosHoy').textContent = fmtL(data.ventasBancoHoy);
   document.getElementById('resumenFiadoHoy').textContent = fmtL(data.ventasFiadoHoy);
 
-  const dlCli = document.getElementById('dl-clientes-fiados');
-  if (dlCli) {
-    const nombres = [...new Set((data.fiados || []).map(f => f.cliente).filter(Boolean))];
-    dlCli.innerHTML = nombres.map(n => `<option value="${escHtml(n)}">`).join('');
-  }
-
   renderVentasHoy();
   if (!cajaTieneCambios) renderCajaYBancos();
   if (paginaActual === 'p3' && typeof renderCategoriasCatalogo === 'function') renderCategoriasCatalogo();
@@ -225,7 +211,96 @@ function aplicarDatos(data) {
   if (paginaActual === 'p6' && typeof renderEstadisticas === 'function') renderEstadisticas();
 }
 
+/* ==================== ACORDEONES Y BUSCADOR DE CLIENTES FIADOS ==================== */
+function toggleAcordeonVenta(cuerpoId, iconoId) {
+  const cuerpo = document.getElementById(cuerpoId);
+  const ico = document.getElementById(iconoId);
+  if (!cuerpo) return;
+  const abierto = cuerpo.classList.toggle('abierto');
+  if (ico) ico.textContent = abierto ? '▴' : '▾';
+}
+
+function alEscribirClienteFiado() {
+  const inp = document.getElementById('inputClienteFiado');
+  const val = inp ? inp.value : '';
+  document.getElementById('clearClienteFiado')?.classList.toggle('visible', val.length > 0);
+  filtrarSugerenciasClientesFiados();
+}
+
+function limpiarClienteFiado() {
+  const inp = document.getElementById('inputClienteFiado');
+  if (!inp) return;
+  inp.value = '';
+  document.getElementById('clearClienteFiado')?.classList.remove('visible');
+  document.getElementById('sugerenciasClientesFiados')?.classList.remove('visible');
+  inp.focus();
+}
+
+function filtrarSugerenciasClientesFiados() {
+  const cont = document.getElementById('sugerenciasClientesFiados');
+  const inp = document.getElementById('inputClienteFiado');
+  if (!cont || !inp) return;
+
+  const q = inp.value.trim();
+  const mapa = new Map();
+  (DATOS.fiados || []).forEach(f => {
+    const nom = (f.cliente || '').trim();
+    if (!nom) return;
+    const k = normTxtLocal(nom);
+    if (!mapa.has(k)) mapa.set(k, { nombre: nom, deuda: 0 });
+    if (f.estado === 'Pendiente') mapa.get(k).deuda += Number(f.monto) || 0;
+  });
+
+  const clientes = Array.from(mapa.values())
+    .filter(c => !q || coincideBusqueda(c.nombre, q))
+    .sort((a, b) => b.deuda - a.deuda || a.nombre.localeCompare(b.nombre))
+    .slice(0, 10);
+
+  if (!clientes.length) {
+    if (q) {
+      cont.innerHTML = `<div class="resultado-item" onclick="seleccionarClienteFiado('${escHtml(q).replace(/'/g, "\\'")}')">
+        <div><div class="resultado-nombre">➕ Nuevo cliente: "${escHtml(q)}"</div>
+        <div class="resultado-meta">Se registrará como cuenta nueva</div></div>
+        <div class="resultado-precio" style="color:var(--alerta);">Elegir</div>
+      </div>`;
+      cont.classList.add('visible');
+    } else {
+      cont.classList.remove('visible');
+      cont.innerHTML = '';
+    }
+    return;
+  }
+
+  cont.innerHTML = clientes.map(c => `
+    <div class="resultado-item" onclick="seleccionarClienteFiado('${escHtml(c.nombre).replace(/'/g, "\\'")}')">
+      <div>
+        <div class="resultado-nombre">${escHtml(c.nombre)}</div>
+        <div class="resultado-meta">${c.deuda > 0 ? 'Deuda actual pendiente' : 'Sin deuda pendiente'}</div>
+      </div>
+      <div class="resultado-precio" style="color:${c.deuda > 0 ? 'var(--alerta)' : 'var(--exito)'};">
+        ${c.deuda > 0 ? fmtL(c.deuda) : 'Al día'}
+      </div>
+    </div>
+  `).join('');
+  cont.classList.add('visible');
+}
+
+function seleccionarClienteFiado(nombre) {
+  const inp = document.getElementById('inputClienteFiado');
+  if (inp) inp.value = nombre;
+  document.getElementById('clearClienteFiado')?.classList.add('visible');
+  document.getElementById('sugerenciasClientesFiados')?.classList.remove('visible');
+}
+
 /* ==================== BÚSQUEDA Y CARRITO DE VENTAS ==================== */
+function actualizarBadgeCarritoNav() {
+  const badge = document.getElementById('badgeCarritoNav');
+  if (!badge) return;
+  const totalItems = carrito.reduce((a, it) => a + (Number(it.cantidad) || 0), 0);
+  badge.textContent = totalItems > 99 ? '99+' : String(totalItems);
+  badge.classList.toggle('visible', totalItems > 0);
+}
+
 function actualizarBotonPrincipalVenta() {
   const btn = document.getElementById('btnAgregarItem');
   if (!btn) return;
@@ -381,6 +456,23 @@ function accionBotonPrincipalVenta() {
   limpiarBusquedaVenta();
 }
 
+function cambiarCantidadCarrito(idx, delta) {
+  const item = carrito[idx];
+  if (!item) return;
+  const nueva = (Number(item.cantidad) || 0) + delta;
+  if (nueva <= 0) {
+    carrito.splice(idx, 1);
+  } else {
+    item.cantidad = nueva;
+    const prod = (DATOS.productos || []).find(p => p.fila === item.fila);
+    const stockDisp = prod ? Number(prod.cantidad) || 0 : Infinity;
+    if (delta > 0 && nueva > stockDisp) {
+      mostrarToast(`⚠️ Stock en sistema: ${stockDisp}. Cantidad actual: ${nueva}.`, 'warn');
+    }
+  }
+  renderCarrito();
+}
+
 function eliminarItemCarrito(idx) {
   carrito.splice(idx, 1);
   renderCarrito();
@@ -389,6 +481,7 @@ function eliminarItemCarrito(idx) {
 function renderCarrito() {
   const tbody = document.getElementById('tablaCarrito');
   const panel = document.getElementById('panelCobroSuperior');
+  actualizarBadgeCarritoNav();
   if (!tbody || !panel) return;
 
   if (!carrito.length) {
@@ -405,7 +498,13 @@ function renderCarrito() {
     total += sub;
     return `<tr>
       <td><strong>${escHtml(it.nombre)}</strong></td>
-      <td>${it.cantidad}</td>
+      <td>
+        <div class="qty-control-carrito">
+          <button type="button" class="qty-btn-carrito" onclick="cambiarCantidadCarrito(${i}, -1)" title="Restar">−</button>
+          <span class="qty-val-carrito">${it.cantidad}</span>
+          <button type="button" class="qty-btn-carrito" onclick="cambiarCantidadCarrito(${i}, 1)" title="Sumar">+</button>
+        </div>
+      </td>
       <td>${fmtL(it.precio)}</td>
       <td><strong>${fmtL(sub)}</strong></td>
       <td><button type="button" class="btn btn-peligro btn-sm" onclick="eliminarItemCarrito(${i})">✕</button></td>
@@ -469,18 +568,31 @@ function guardarVenta() {
   const horaCustom = document.getElementById('horaVentaCustom')?.value || null;
 
   const btn = document.getElementById('btnRegistrarVenta');
-  btn.disabled = true;
+  const textoOriginal = btn ? btn.textContent : '✅ Registrar Venta (G)';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Guardando...';
+  }
   actualizarSyncDot('syncing', 'Guardando venta...');
 
   google.script.run
     .withSuccessHandler(data => {
-      btn.disabled = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = textoOriginal;
+      }
       carrito = [];
       document.getElementById('inputClienteFiado').value = '';
+      document.getElementById('clearClienteFiado')?.classList.remove('visible');
+      document.getElementById('sugerenciasClientesFiados')?.classList.remove('visible');
       const fInp = document.getElementById('fechaVentaCustom');
       const hInp = document.getElementById('horaVentaCustom');
       if (fInp) fInp.value = '';
       if (hInp) hInp.value = '';
+      document.getElementById('cuerpoAcordeonVuelto')?.classList.remove('abierto');
+      document.getElementById('cuerpoAcordeonFechaVenta')?.classList.remove('abierto');
+      const iv = document.getElementById('icoAcordeonVuelto'); if (iv) iv.textContent = '▾';
+      const ife = document.getElementById('icoAcordeonFechaVenta'); if (ife) ife.textContent = '▾';
       limpiarPagaCon();
       seleccionarMetodoPago('Efectivo');
       renderCarrito();
@@ -489,7 +601,10 @@ function guardarVenta() {
       mostrarToast('✅ Venta registrada con éxito', 'ok');
     })
     .withFailureHandler(err => {
-      btn.disabled = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = textoOriginal;
+      }
       actualizarSyncDot('error', 'Error');
       mostrarToast('Error al guardar venta: ' + err, 'err');
     })
@@ -1039,7 +1154,22 @@ function renderHistorialFiltrado() {
   }).join('');
 }
 
-/* ==================== ATAJOS GLOBALES Y ARRANQUE ==================== */
+/* ==================== CIERRE AUTOMÁTICO DE DROPDOWNS Y ATAJOS ==================== */
+document.addEventListener('click', e => {
+  if (!e.target.closest('#wrapClienteFiado')) {
+    document.getElementById('sugerenciasClientesFiados')?.classList.remove('visible');
+  }
+  if (!e.target.closest('#sugerencias') && !e.target.closest('#busquedaProd')) {
+    document.getElementById('sugerencias')?.classList.remove('visible');
+  }
+  if (!e.target.closest('#sugerenciasCatalogo') && !e.target.closest('#busquedaCatalogo')) {
+    document.getElementById('sugerenciasCatalogo')?.classList.remove('visible');
+  }
+  if (!e.target.closest('#sugerenciasCompra') && !e.target.closest('#busquedaProdCompra')) {
+    document.getElementById('sugerenciasCompra')?.classList.remove('visible');
+  }
+});
+
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   if (paginaActual === 'p1' && (e.key === 'g' || e.key === 'G')) {
@@ -1070,3 +1200,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
+
+/* ==================== BOTÓN FLOTANTE VOLVER ARRIBA ==================== */
+window.addEventListener('scroll', () => {
+  const btn = document.getElementById('btnVolverArriba');
+  if (!btn) return;
+  btn.classList.toggle('visible', window.scrollY > 300);
+}, { passive: true });
