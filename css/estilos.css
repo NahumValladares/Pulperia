@@ -1112,6 +1112,17 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
 /* ==========================================================================
    9. RESPONSIVE MÓVIL Y PANTALLAS PEQUEÑAS
    ========================================================================== */
+@media (min-width: 721px) {
+  /* En PC las pestañas quedan centradas en la barra superior */
+  .nav-tabs {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 35;
+  }
+}
+
 @media (max-width: 600px) {
   .modal-box { padding: 18px 16px; }
   .modal-grid { grid-template-columns: 1fr; gap: 12px; }
@@ -1140,23 +1151,21 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
   .toast-container { top: auto; bottom: 76px; right: 10px; left: 10px; max-width: none; }
 
   .nav-tabs {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 64px;
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-top: 1px solid var(--borde);
-    box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.14);
-    padding: 4px 2px;
-    justify-content: space-around;
-    gap: 1px;
-    z-index: 45;
-  }
-  body.oscuro .nav-tabs {
-    background: rgba(28, 33, 43, 0.92);
+    position: fixed !important;
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: calc(64px + env(safe-area-inset-bottom)) !important;
+    padding: 4px 2px calc(4px + env(safe-area-inset-bottom)) !important;
+    background: var(--tarjeta) !important;
+    border-top: 1px solid var(--borde) !important;
+    box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.28) !important;
+    display: flex !important;
+    justify-content: space-around !important;
+    align-items: center !important;
+    gap: 1px !important;
+    z-index: 950 !important;
   }
   .nav-btn {
     flex: 1;
@@ -1174,7 +1183,8 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
   .nav-btn .nav-ico { font-size: 1.2rem; }
   .nav-btn.activa { background: var(--primario-suave); color: var(--primario); box-shadow: none; }
 
-  .fab-nuevo-prod { bottom: 76px; right: 14px; height: 46px; padding: 0 16px; font-size: 0.9rem; }
+  .fab-nuevo-prod { bottom: calc(76px + env(safe-area-inset-bottom)) !important; right: 14px; height: 46px; padding: 0 16px; font-size: 0.9rem; }
+  #barraCambiosCaja { bottom: calc(74px + env(safe-area-inset-bottom)) !important; }
   .total-bar { flex-direction: column; align-items: stretch; padding: 14px; }
   .total-bar .row { width: 100%; }
   .total-bar .btn-exito { width: 100%; text-align: center; }
@@ -1267,65 +1277,4 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
 #resumenFiadoHoy,
 .txt-fiado {
   color: var(--color-fiado) !important;
-}
-
-/* ==================== NAVEGACIÓN INFERIOR EN MÓVIL ==================== */
-@media (max-width: 768px) {
-  body {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom)) !important;
-  }
-
-  /* Evita que .barra atrape el position: fixed de .nav-tabs */
-  header.barra {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    transform: none !important;
-    overflow: visible !important;
-  }
-
-  header.barra > nav.nav-tabs {
-    position: fixed !important;
-    top: auto !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    width: 100% !important;
-    z-index: 950 !important;
-    display: flex !important;
-    justify-content: space-around !important;
-    align-items: center !important;
-    gap: 2px !important;
-    padding: 8px 4px calc(8px + env(safe-area-inset-bottom)) !important;
-    margin: 0 !important;
-    background: var(--card, #1c212b) !important;
-    border-top: 1px solid var(--borde, #2a3140) !important;
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.35) !important;
-    overflow-x: auto !important;
-  }
-
-  header.barra > nav.nav-tabs .nav-btn {
-    flex: 1 1 0 !important;
-    min-width: 54px !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 2px !important;
-    padding: 6px 4px !important;
-    font-size: 0.68rem !important;
-    white-space: nowrap !important;
-  }
-
-  header.barra > nav.nav-tabs .nav-btn .nav-ico {
-    font-size: 1.15rem !important;
-    line-height: 1 !important;
-  }
-
-  .fab-nuevo-prod {
-    bottom: calc(86px + env(safe-area-inset-bottom)) !important;
-  }
-
-  #barraCambiosCaja {
-    bottom: calc(82px + env(safe-area-inset-bottom)) !important;
-  }
 }
