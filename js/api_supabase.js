@@ -34,18 +34,26 @@ async function iniciarSesionApp() {
   const password = document.getElementById('loginPassword').value;
   const errEl = document.getElementById('loginError');
   errEl.textContent = '';
+
   if (!email || !password) {
     errEl.textContent = 'Ingresa tu correo y contraseña.';
     return;
   }
-  const { error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) {
-    errEl.textContent = 'Credenciales incorrectas.';
-    return;
+
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) {
+      errEl.textContent = `Error: ${error.message}`;
+      return;
+    }
+    document.getElementById('loginOverlay').classList.add('oculto');
+    iniciarRealtimeSupabase();
+    if (typeof sincronizarTodo === 'function') {
+      sincronizarTodo(true);
+    }
+  } catch (e) {
+    errEl.textContent = `Error de conexión: ${e.message || e}`;
   }
-  document.getElementById('loginOverlay').classList.add('oculto');
-  iniciarRealtimeSupabase();
-  sincronizarTodo(true);
 }
 
 async function cerrarSesionApp() {
@@ -59,14 +67,16 @@ function iniciarRealtimeSupabase() {
   if (canalRealtime) return;
   canalRealtime = sb.channel('pulperia-realtime')
     .on('postgres_changes', { event: '*', schema: 'public' }, () => {
-      if (!hayEdicionActivaUsuario() && !sincronizacionEnCurso) {
-        sincronizarTodo(false);
+      if (typeof hayEdicionActivaUsuario === 'function' && typeof sincronizacionEnCurso !== 'undefined') {
+        if (!hayEdicionActivaUsuario() && !sincronizacionEnCurso) {
+          sincronizarTodo(false);
+        }
       }
     })
     .subscribe();
 }
 
-/* ==================== LECTURA PRINCIPAL (IGUAL QUE obtenerDatosIniciales) ==================== */
+/* ==================== LECTURA PRINCIPAL ==================== */
 async function obtenerDatosInicialesSupabase() {
   const hoyIso = fechaHoyISO();
   const hoyLatam = isoALatam(hoyIso);
@@ -339,7 +349,7 @@ async function exportarRespaldoJSON() {
   a.href = URL.createObjectURL(blob);
   a.download = `Respaldo_Pulperia_${fechaHoyISO()}.json`;
   a.click();
-  mostrarToast('💾 Respaldo JSON descargado', 'ok');
+  if (typeof mostrarToast === 'function') mostrarToast('💾 Respaldo JSON descargado', 'ok');
 }
 
 /* ==================== ADAPTADOR AUTOMÁTICO PARA google.script.run ==================== */
