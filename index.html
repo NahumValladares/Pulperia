@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Pulpería - Ventas, Caja, Productos y Proveedores</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛒</text></svg>">
+  <title>Pulpería</title>
+  <script>
+    if (localStorage.getItem('pulperia_tema') === 'oscuro') {
+      document.documentElement.classList.add('oscuro');
+    }
+  </script>
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="css/estilos.css">
   <!-- Librería oficial de Supabase -->
@@ -14,16 +20,28 @@
 <!-- PANTALLA DE LOGIN (SEGURIDAD SUPABASE AUTH) -->
 <div id="loginOverlay" class="login-overlay">
   <div class="login-card">
+    <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+      <button type="button" class="btn btn-sec btn-sm" onclick="alternarTema()" id="btnTemaLogin">
+        <span id="icoTemaLogin">🌙</span> <span id="txtTemaLogin">Modo Oscuro</span>
+      </button>
+    </div>
     <h1>🛒 Pulpería POS</h1>
     <p>Inicia sesión para acceder a tu inventario y ventas.</p>
     <div class="field">
-      <label for="loginEmail">Correo</label>
-      <input type="email" id="loginEmail" placeholder="tu@correo.com" autocomplete="username">
+      <label for="loginEmail">Usuario</label>
+      <input type="text" id="loginEmail" placeholder="tu usuario" autocomplete="username">
     </div>
     <div class="field">
       <label for="loginPassword">Contraseña</label>
-      <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password"
-             onkeydown="if(event.key==='Enter') iniciarSesionApp()">
+      <div style="position:relative; display:flex; align-items:center;">
+        <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password"
+               style="width:100%; padding-right:42px;"
+               onkeydown="if(event.key==='Enter') iniciarSesionApp()">
+        <button type="button" onclick="toggleVerPassLogin()" title="Ver / ocultar contraseña"
+                style="position:absolute; right:8px; background:none; border:none; cursor:pointer; font-size:1.1rem; opacity:0.8; color:inherit;">
+          <span id="icoOjoLogin">👁️</span>
+        </button>
+      </div>
     </div>
     <div id="loginError" style="color:var(--peligro); font-size:0.84rem; text-align:center; min-height:18px;"></div>
     <button type="button" class="btn btn-primario" onclick="iniciarSesionApp()">Entrar</button>
@@ -47,6 +65,10 @@
   <button type="button" class="drawer-item" onclick="sincronizarTodo(true); cerrarMenuLateral();">
     <span class="ico">🔄</span>
     <div><span>Refrescar Datos</span><small>Sincronizar con Supabase</small></div>
+  </button>
+  <button type="button" class="drawer-item" onclick="crearRespaldoDrive(); cerrarMenuLateral();">
+    <span class="ico">☁️</span>
+    <div><span>Respaldo en Drive</span><small>Guardar copia en Inversiones Cáceres</small></div>
   </button>
   <button type="button" class="drawer-item" onclick="exportarRespaldoJSON(); cerrarMenuLateral();">
     <span class="ico">💾</span>
@@ -147,6 +169,17 @@
           <label for="inputClienteFiado">Nombre del Cliente (Fiado)</label>
           <input type="text" id="inputClienteFiado" list="dl-clientes-fiados" placeholder="Ej. Doña María, Juan Pérez..." autocomplete="off">
           <datalist id="dl-clientes-fiados"></datalist>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+          <div class="field" style="flex:1; min-width:140px; margin:0;">
+            <label for="fechaVentaCustom">Fecha (opcional)</label>
+            <input type="date" id="fechaVentaCustom" title="Dejar vacío para usar hoy">
+          </div>
+          <div class="field" style="flex:1; min-width:120px; margin:0;">
+            <label for="horaVentaCustom">Hora (opcional)</label>
+            <input type="time" id="horaVentaCustom" title="Dejar vacío para usar hora actual">
+          </div>
         </div>
 
         <div class="panel-cobro-top">
@@ -336,12 +369,19 @@
       <div class="row" style="margin-bottom:14px;">
         <div class="field" id="wrapFiltroDia"><label for="inputFiltroDia">Seleccionar Día</label><input type="date" id="inputFiltroDia" onchange="renderHistorialFiltrado()"></div>
         <div class="field" id="wrapFiltroMes" style="display:none;"><label for="inputFiltroMes">Seleccionar Mes</label><input type="month" id="inputFiltroMes" onchange="renderHistorialFiltrado()"></div>
+        <div class="field" style="flex:2; min-width:190px;">
+          <label for="inputBuscarHistorial">Filtrar producto o método</label>
+          <div class="input-clear-wrap">
+            <input type="text" id="inputBuscarHistorial" placeholder="Buscar producto o método (ej: bac, atlantida, bancos)..." oninput="alEscribirBusquedaHistorial()">
+            <button type="button" id="clearBuscarHistorial" class="btn-clear" onclick="limpiarBusquedaHistorial()" title="Limpiar">✕</button>
+          </div>
+        </div>
       </div>
       <div class="total-bar" style="margin-top:0; margin-bottom:14px;">
         <div>
           <span style="font-size:0.85rem; opacity:0.75;" id="etiquetaPeriodoHist">TOTAL DEL PERÍODO</span>
           <div class="total-amount" id="totalHistorialPeriodo">L 0</div>
-          <div style="font-size:0.8rem; opacity:0.8; margin-top:4px; display:flex; gap:10px; flex-wrap:wrap;" id="desgloseMetodosHist"></div>
+          <div style="font-size:0.8rem; margin-top:4px; display:flex; gap:10px; flex-wrap:wrap;" id="desgloseMetodosHist"></div>
         </div>
         <span id="cantidadVentasPeriodo" style="font-weight:700; opacity:0.8;">0 ventas</span>
       </div>
@@ -372,6 +412,14 @@
           <div class="field" style="flex:1; min-width:160px;">
             <label for="checkSumarInventario">¿Sumar al inventario?</label>
             <select id="checkSumarInventario"><option value="SI" selected>✅ Sí, sumar stock</option><option value="NO">📝 No, solo gasto</option></select>
+          </div>
+          <div class="field" style="max-width:155px;">
+            <label for="fechaCompraCustom">Fecha (opcional)</label>
+            <input type="date" id="fechaCompraCustom" title="Dejar vacío para hoy">
+          </div>
+          <div class="field" style="max-width:120px;">
+            <label for="horaCompraCustom">Hora (opcional)</label>
+            <input type="time" id="horaCompraCustom" title="Dejar vacío para ahora">
           </div>
         </div>
         <div class="row">
@@ -456,9 +504,9 @@
       <div class="card" id="detalleProveedorCard" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div><h2 id="tituloProveedorDetalle" style="margin:0;">Proveedor</h2><span id="metaProveedorDetalle" style="font-size:0.85rem; opacity:0.78;"></span></div>
-          <button type="button" class="btn btn-sec btn-sm" onclick="cerrarDetalleProveedor()">Cerrar ✕</button>
+          <button type="button" class="btn btn-sec btn-sm btn-cerrar-rojo" onclick="cerrarDetalleProveedor()">Cerrar ✕</button>
         </div>
-        <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Producto</th><th>Cant.</th><th>Costo Unit.</th><th>Total</th></tr></thead><tbody id="tablaComprasProveedor"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Fecha / Hora</th><th>Resumen</th><th>Total</th><th></th></tr></thead><tbody id="tablaComprasProveedor"></tbody></table></div>
       </div>
     </div>
   </section>
@@ -529,6 +577,31 @@
         <button type="button" class="btn btn-sec" onclick="cerrarModalEditarProducto()">Cancelar</button>
         <button type="button" class="btn btn-exito" onclick="guardarEdicionProductoModal()">💾 Guardar Cambios</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL EDITAR FECHA Y HORA (VENTAS / COMPRAS) -->
+<div id="modalEditarFechaHora" class="modal-backdrop">
+  <div class="modal-box" style="max-width:420px;">
+    <div class="modal-header">
+      <h2 id="tituloModalFechaHora">✏️ Editar Fecha y Hora</h2>
+    </div>
+    <input type="hidden" id="efhTipo">
+    <input type="hidden" id="efhId">
+    <div class="modal-grid" style="grid-template-columns:1fr 1fr;">
+      <div class="field">
+        <label for="efhFecha">Fecha</label>
+        <input type="date" id="efhFecha">
+      </div>
+      <div class="field">
+        <label for="efhHora">Hora</label>
+        <input type="time" id="efhHora">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-sec btn-cerrar-rojo" onclick="cerrarModalFechaHora()">Cancelar</button>
+      <button type="button" class="btn btn-exito" onclick="guardarFechaHoraModal()">💾 Guardar</button>
     </div>
   </div>
 </div>

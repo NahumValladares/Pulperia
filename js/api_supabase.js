@@ -30,14 +30,18 @@ function normTxt(t) {
 
 /* ==================== AUTENTICACIÓN (LOGIN / LOGOUT) ==================== */
 async function iniciarSesionApp() {
-  const email = document.getElementById('loginEmail').value.trim();
+  let email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
   const errEl = document.getElementById('loginError');
   errEl.textContent = '';
 
   if (!email || !password) {
-    errEl.textContent = 'Ingresa tu correo y contraseña.';
+    errEl.textContent = 'Ingresa tu usuario y contraseña.';
     return;
+  }
+
+  if (!email.includes('@')) {
+    email += '@gmail.com';
   }
 
   try {
@@ -246,8 +250,10 @@ async function obtenerDatosInicialesSupabase() {
 }
 
 /* ==================== OPERACIONES EN SUPABASE ==================== */
-async function sbRegistrarVenta(items, metodo, clienteFiado) {
-  const fecha = fechaHoyISO(), hora = horaAhoraLocal(), grupoId = `VTA_${Date.now()}`;
+async function sbRegistrarVenta(items, metodo, clienteFiado, fechaCustom = null, horaCustom = null) {
+  const fecha = fechaCustom || fechaHoyISO();
+  const hora = horaCustom || horaAhoraLocal();
+  const grupoId = `VTA_${Date.now()}`;
   let total = 0; const resumen = [];
   const filas = items.map(it => {
     const cant = Number(it.cantidad) || 1, precio = Math.round(Number(it.precio) || 0);
@@ -309,8 +315,10 @@ async function sbRetirarBancoACero(nombreBanco) {
   return obtenerDatosInicialesSupabase();
 }
 
-async function sbRegistrarCompra(proveedor, items, sumar, transporte) {
-  const fecha = fechaHoyISO(), hora = horaAhoraLocal(), grupoId = `COMP_${Date.now()}`;
+async function sbRegistrarCompra(proveedor, items, sumar, transporte, fechaCustom = null, horaCustom = null) {
+  const fecha = fechaCustom || fechaHoyISO();
+  const hora = horaCustom || horaAhoraLocal();
+  const grupoId = `COMP_${Date.now()}`;
   const filas = items.map((it, idx) => ({
     fecha, hora, proveedor: proveedor || 'General', producto: it.nombre,
     cantidad: Math.max(1, Number(it.cantidad) || 1),

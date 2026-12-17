@@ -1,6 +1,8 @@
 /* ==========================================================================
    ESTADO GLOBAL, NAVEGACIÓN, VENTAS, CAJA, BANCOS Y FIADOS
    ========================================================================== */
+const URL_RESPALDO_DRIVE = 'https://script.google.com/macros/s/AKfycbzSnCd2ZnWY4PG1yaLaMuUYUWvA5ViN5dk0HoQ4PSx_lTf34R9-XRqfHMgfk-3ldSgI/exec';
+
 let DATOS = {
   hoyIso: '', hoyLatam: '', productos: [], billetes: [], billetesIniciales: [], cajaInicial: 0,
   compras: [], totalCompras: 0, comprasHoy: 0,
@@ -19,14 +21,21 @@ let indiceSugerencia = -1;
 let sincronizacionEnCurso = false;
 let paginaActual = 'p1';
 let filaEditandoProd = null;
-let timerEdicionCaja = null;
+let cajaTieneCambios = false;
 
 function escHtml(t) {
   return String(t || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
 
 function normTxtLocal(t) {
-  return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function coincideBusqueda(texto, consulta) {
+  const tokens = normTxtLocal(consulta).split(/\s+/).filter(Boolean);
+  if (!tokens.length) return true;
+  const target = normTxtLocal(texto);
+  return tokens.every(tok => target.includes(tok));
 }
 
 function fmtL(n) {
@@ -34,10 +43,10 @@ function fmtL(n) {
 }
 
 function hayEdicionActivaUsuario() {
-  return filaEditandoProd !== null || document.querySelectorAll('.prod-card.editando').length > 0;
+  return filaEditandoProd !== null || cajaTieneCambios || document.querySelectorAll('.prod-card.editando').length > 0;
 }
 
-/* ==================== TOAST, TEMA Y MENÚ LATERAL ==================== */
+/* ==================== TOAST, LOGIN, TEMA, RESPALDO Y MENÚ ==================== */
 function mostrarToast(msg, tipo = 'ok') {
   const cont = document.getElementById('toastContainer');
   if (!cont) return;
@@ -55,14 +64,66 @@ function actualizarSyncDot(estado, titulo) {
   dot.title = titulo || '';
 }
 
+function toggleVerPassLogin() {
+  const inp = document.getElementById('loginPassword');
+  const ico = document.getElementById('icoOjoLogin');
+  if (!inp) return;
+  const esPass = inp.type === 'password';
+  inp.type = esPass ? 'text' : 'password';
+  if (ico) ico.textContent = esPass ? '🙈' : '👁️';
+}
+
 function alternarTema() {
-  document.body.classList.toggle('oscuro');
-  const esOsc = document.body.classList.contains('oscuro');
+  const esOsc = document.body.classList.toggle('oscuro');
+  document.documentElement.classList.toggle('oscuro', esOsc);
   localStorage.setItem('pulperia_tema', esOsc ? 'oscuro' : 'claro');
-  const ico = document.getElementById('icoTemaMenu');
-  const txt = document.getElementById('txtTemaMenu');
-  if (ico) ico.textContent = esOsc ? '☀️' : '🌙';
-  if (txt) txt.textContent = esOsc ? 'Modo Claro' : 'Modo Oscuro';
+  ['Menu', 'Login'].forEach(suf => {
+    const ico = document.getElementById('icoTema' + suf);
+    const txt = document.getElementById('txtTema' + suf);
+    if (ico) ico.textContent = esOsc ? '☀️' : '🌙';
+    if (txt) txt.textContent = esOsc ? 'Modo Claro' : 'Modo Oscuro';
+  });
+}
+
+function crearRespaldoDrive() {
+  if (!URL_RESPALDO_DRIVE || URL_RESPALDO_DRIVE.includes('PEGA_AQUI')) {
+    mostrarToast('Configura primero la URL de Apps Script para Drive', 'warn');
+    return;
+  }
+  mostrarToast('☁️ Subiendo respaldo a Drive...', 'ok');
+
+  const payload = JSON.stringify({
+    fecha: new Date().toISOString(),
+    productos: DATOS.productos,
+    ventas: DATOS.todasLasVentas,
+    compras: DATOS.compras,
+    fiados: DATOS.fiados,
+    bancos: DATOS.bancos,
+    proveedores: DATOS.proveedores,
+    buscados: DATOS.buscados
+  });
+
+  fetch(URL_RESPALDO_DRIVE, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: payload,
+    redirect: 'follow'
+  })
+    .then(r => r.text())
+    .then(txt => {
+      try {
+        const res = JSON.parse(txt);
+        if (res && res.ok) {
+          mostrarToast(`✅ Guardado en Drive: ${res.nombre}`, 'ok');
+          return;
+        }
+      } catch (_) {}
+      mostrarToast('✅ Respaldo enviado a Drive', 'ok');
+    })
+    .catch(err => {
+      console.error('Error Drive:', err);
+      mostrarToast('Error al subir a Drive: ' + err, 'err');
+    });
 }
 
 function abrirMenuLateral() {
@@ -88,10 +149,14 @@ function cambiarPagina(id) {
   if (fab) {
     if (id === 'p3') {
       fab.className = 'fab-nuevo-prod visible';
-      fab.textContent = '+ Producto';
+      fab.innerHTML = '+ Producto';
+      fab.style.padding = '';
+      fab.style.width = '';
+      fab.style.height = '';
       fab.onclick = () => abrirModalNuevoProducto();
     } else {
-      fab.classList.remove('visible');
+      fab.className = 'fab-nuevo-prod';
+      fab.innerHTML = '+ Producto';
     }
   }
 
@@ -137,7 +202,6 @@ function aplicarDatos(data) {
   const inpPedDia = document.getElementById('inputPedDia');
   if (inpPedDia && !inpPedDia.value) inpPedDia.value = data.hoyIso;
 
-  // KPIs superiores de Ventas
   document.getElementById('kpiVentasHoy').textContent = fmtL(data.ventasHoy);
   const totalBancos = (data.bancos?.bac?.saldo || 0) + (data.bancos?.atlantida?.saldo || 0);
   document.getElementById('kpiTransfPendientes').textContent = fmtL(totalBancos);
@@ -147,7 +211,6 @@ function aplicarDatos(data) {
   document.getElementById('resumenBancosHoy').textContent = fmtL(data.ventasBancoHoy);
   document.getElementById('resumenFiadoHoy').textContent = fmtL(data.ventasFiadoHoy);
 
-  // Datalist de clientes fiados
   const dlCli = document.getElementById('dl-clientes-fiados');
   if (dlCli) {
     const nombres = [...new Set((data.fiados || []).map(f => f.cliente).filter(Boolean))];
@@ -155,7 +218,7 @@ function aplicarDatos(data) {
   }
 
   renderVentasHoy();
-  renderCajaYBancos();
+  if (!cajaTieneCambios) renderCajaYBancos();
   if (paginaActual === 'p3' && typeof renderCategoriasCatalogo === 'function') renderCategoriasCatalogo();
   if (paginaActual === 'p4') renderHistorialFiltrado();
   if (paginaActual === 'p5' && typeof renderSeccionProveedores === 'function') renderSeccionProveedores();
@@ -163,12 +226,29 @@ function aplicarDatos(data) {
 }
 
 /* ==================== BÚSQUEDA Y CARRITO DE VENTAS ==================== */
+function actualizarBotonPrincipalVenta() {
+  const btn = document.getElementById('btnAgregarItem');
+  if (!btn) return;
+  const q = document.getElementById('busquedaProd')?.value.trim() || '';
+  const esPedir = (productoSeleccionadoVenta && productoSeleccionadoVenta.cantidad <= 0) ||
+                  (!productoSeleccionadoVenta && q.length > 0 && !(DATOS.productos || []).some(p => coincideBusqueda(`${p.nombre} ${p.categoria}`, q)));
+
+  if (esPedir) {
+    btn.className = 'btn btn-alerta';
+    btn.textContent = '📌 Pedir';
+  } else {
+    btn.className = 'btn btn-primario';
+    btn.textContent = '+ Agregar';
+  }
+}
+
 function alEscribirBusquedaVenta() {
   const q = document.getElementById('busquedaProd').value;
   document.getElementById('clearBusquedaProd')?.classList.toggle('visible', q.length > 0);
   productoSeleccionadoVenta = null;
   document.getElementById('displayPrecioUnit').textContent = 'L 0';
   filtrarSugerencias();
+  actualizarBotonPrincipalVenta();
 }
 
 function limpiarBusquedaVenta() {
@@ -180,23 +260,24 @@ function limpiarBusquedaVenta() {
   document.getElementById('cantVenta').value = 1;
   productoSeleccionadoVenta = null;
   indiceSugerencia = -1;
+  actualizarBotonPrincipalVenta();
   inp.focus();
 }
 
 function filtrarSugerencias() {
   const cont = document.getElementById('sugerencias');
-  const q = normTxtLocal(document.getElementById('busquedaProd').value);
+  const q = document.getElementById('busquedaProd').value.trim();
   if (!cont) return;
   if (!q) { cont.classList.remove('visible'); cont.innerHTML = ''; return; }
 
   const matches = (DATOS.productos || [])
-    .filter(p => normTxtLocal(p.nombre).includes(q) || normTxtLocal(p.categoria).includes(q))
+    .filter(p => coincideBusqueda(`${p.nombre} ${p.categoria}`, q))
     .slice(0, 12);
 
   if (!matches.length) {
     cont.innerHTML = `<div class="resultado-item" onclick="accionBotonPrincipalVenta()">
-      <div><div class="resultado-nombre">➕ Registrar "${escHtml(document.getElementById('busquedaProd').value)}" como solicitado</div>
-      <div class="resultado-meta">No existe en el catálogo</div></div>
+      <div><div class="resultado-nombre">📌 Pedir "${escHtml(q)}" (no está en catálogo)</div>
+      <div class="resultado-meta">Se agregará a Lo más solicitado</div></div>
       <div class="resultado-precio" style="color:var(--alerta);">Pedir</div>
     </div>`;
     cont.classList.add('visible');
@@ -207,9 +288,9 @@ function filtrarSugerencias() {
     <div class="resultado-item ${idx === indiceSugerencia ? 'seleccionado' : ''}" onclick="seleccionarProductoVenta(${p.fila})">
       <div>
         <div class="resultado-nombre">${escHtml(p.nombre)}</div>
-        <div class="resultado-meta">${escHtml(p.categoria)} · Stock: ${p.cantidad}</div>
+        <div class="resultado-meta">${escHtml(p.categoria)} · Stock: <strong style="color:${p.cantidad <= 0 ? 'var(--peligro)' : 'var(--exito)'};">${p.cantidad}</strong></div>
       </div>
-      <div class="resultado-precio">${fmtL(p.precio)}</div>
+      <div class="resultado-precio" style="color:${p.cantidad <= 0 ? 'var(--alerta)' : 'var(--primario)'};">${p.cantidad <= 0 ? 'Pedir' : fmtL(p.precio)}</div>
     </div>
   `).join('');
   cont.classList.add('visible');
@@ -222,6 +303,7 @@ function seleccionarProductoVenta(filaId) {
   document.getElementById('busquedaProd').value = prod.nombre;
   document.getElementById('displayPrecioUnit').textContent = fmtL(prod.precio);
   document.getElementById('sugerencias')?.classList.remove('visible');
+  actualizarBotonPrincipalVenta();
   document.getElementById('cantVenta').focus();
   document.getElementById('cantVenta').select();
 }
@@ -264,19 +346,23 @@ function accionBotonPrincipalVenta() {
     if (exacto) productoSeleccionadoVenta = exacto;
   }
 
-  if (!productoSeleccionadoVenta) {
-    // Registrar como producto solicitado
+  if (!productoSeleccionadoVenta || productoSeleccionadoVenta.cantidad <= 0) {
+    const nomPedir = productoSeleccionadoVenta ? productoSeleccionadoVenta.nombre : q;
+    const enCat = Boolean(productoSeleccionadoVenta);
     google.script.run
-      .withSuccessHandler(data => { aplicarDatos(data); mostrarToast(`📌 "${q}" guardado en Lo más buscado`, 'warn'); })
+      .withSuccessHandler(data => { aplicarDatos(data); mostrarToast(`📌 "${nomPedir}" agregado a Lo más solicitado`, 'warn'); })
       .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
-      .registrarProductoBuscado(q, false, cant);
+      .registrarProductoBuscado(nomPedir, enCat, cant);
     limpiarBusquedaVenta();
     return;
   }
 
   const existente = carrito.find(it => it.fila === productoSeleccionadoVenta.fila);
+  const nuevaCant = (existente ? existente.cantidad : 0) + cant;
+  const stockDisp = Number(productoSeleccionadoVenta.cantidad) || 0;
+
   if (existente) {
-    existente.cantidad += cant;
+    existente.cantidad = nuevaCant;
   } else {
     carrito.push({
       fila: productoSeleccionadoVenta.fila,
@@ -286,6 +372,11 @@ function accionBotonPrincipalVenta() {
       cantidad: cant
     });
   }
+
+  if (nuevaCant > stockDisp) {
+    mostrarToast(`⚠️ Stock en sistema: ${stockDisp}. Se agregó ${nuevaCant} igual.`, 'warn');
+  }
+
   renderCarrito();
   limpiarBusquedaVenta();
 }
@@ -374,6 +465,9 @@ function guardarVenta() {
     return;
   }
 
+  const fechaCustom = document.getElementById('fechaVentaCustom')?.value || null;
+  const horaCustom = document.getElementById('horaVentaCustom')?.value || null;
+
   const btn = document.getElementById('btnRegistrarVenta');
   btn.disabled = true;
   actualizarSyncDot('syncing', 'Guardando venta...');
@@ -383,6 +477,10 @@ function guardarVenta() {
       btn.disabled = false;
       carrito = [];
       document.getElementById('inputClienteFiado').value = '';
+      const fInp = document.getElementById('fechaVentaCustom');
+      const hInp = document.getElementById('horaVentaCustom');
+      if (fInp) fInp.value = '';
+      if (hInp) hInp.value = '';
       limpiarPagaCon();
       seleccionarMetodoPago('Efectivo');
       renderCarrito();
@@ -395,7 +493,7 @@ function guardarVenta() {
       actualizarSyncDot('error', 'Error');
       mostrarToast('Error al guardar venta: ' + err, 'err');
     })
-    .registrarVenta(carrito, metodoPagoActivo, cliente);
+    .registrarVenta(carrito, metodoPagoActivo, cliente, fechaCustom, horaCustom);
 }
 
 /* ==================== HISTORIAL DE HOY Y AGRUPACIÓN ==================== */
@@ -440,7 +538,8 @@ function renderVentasHoy() {
 
   tbody.innerHTML = grupos.map((g, idx) => {
     const detId = `det_hoy_${idx}`;
-    const resumen = g.items.length === 1 ? g.items[0].producto : `${g.items.length} productos`;
+    const esGrupo = g.items.length > 1;
+    const resumen = esGrupo ? `${g.items.length} productos` : g.items[0].producto;
     const cantTot = g.items.reduce((a, it) => a + it.cantidad, 0);
     const filasJson = JSON.stringify(g.items.map(it => it.fila));
     return `
@@ -451,16 +550,24 @@ function renderVentasHoy() {
         <td>${badgeMetodoHtml(g.metodo)}</td>
         <td><strong>${fmtL(g.total)}</strong></td>
         <td onclick="event.stopPropagation()">
-          <button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})'>🗑️</button>
+          ${esGrupo
+            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">Detalle ▾</button>`
+            : `<button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})' title="Eliminar">✕</button>`}
         </td>
       </tr>
       <tr id="${detId}" class="fila-detalle-hist" style="display:none;">
         <td colspan="6">
           <div class="detalle-hist-box">
-            <div class="detalle-hist-titulo"><span>Detalle de la venta</span><span>${escHtml(g.hora)}</span></div>
+            <div class="detalle-hist-titulo">
+              <span>Detalle de la venta (${escHtml(g.hora)})</span>
+              ${esGrupo ? `<button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})'>✕ Eliminar grupo</button>` : ''}
+            </div>
             ${g.items.map(it => `<div class="detalle-hist-item">
               <span>${it.cantidad}x ${escHtml(it.producto)} (${fmtL(it.precio)})</span>
-              <strong>${fmtL(it.subtotal)}</strong>
+              <span style="display:flex; align-items:center; gap:8px;">
+                <strong>${fmtL(it.subtotal)}</strong>
+                <button type="button" class="btn btn-peligro btn-sm" onclick="borrarVentaIndividual(${it.fila})" title="Eliminar ítem">✕</button>
+              </span>
             </div>`).join('')}
           </div>
         </td>
@@ -469,8 +576,20 @@ function renderVentasHoy() {
   }).join('');
 }
 
+function borrarVentaIndividual(filaId) {
+  if (!confirm('¿Eliminar este producto de la venta y devolverlo al stock?')) return;
+  actualizarSyncDot('syncing', 'Eliminando...');
+  google.script.run
+    .withSuccessHandler(data => { aplicarDatos(data); actualizarSyncDot('ok'); mostrarToast('Ítem eliminado', 'warn'); })
+    .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
+    .eliminarVenta(filaId);
+}
+
 function borrarGrupoVentas(filas) {
-  if (!confirm('¿Anular esta venta y devolver los productos al stock?')) return;
+  const msg = filas.length > 1
+    ? `¿Anular todo el grupo (${filas.length} productos) y devolverlos al stock?`
+    : '¿Anular esta venta y devolver el producto al stock?';
+  if (!confirm(msg)) return;
   actualizarSyncDot('syncing', 'Anulando...');
   google.script.run
     .withSuccessHandler(data => { aplicarDatos(data); actualizarSyncDot('ok'); mostrarToast('Venta anulada', 'warn'); })
@@ -479,6 +598,26 @@ function borrarGrupoVentas(filas) {
 }
 
 /* ==================== PÁGINA 2: CAJA, BANCOS Y FIADOS ==================== */
+function marcarCambiosCaja(estado) {
+  cajaTieneCambios = estado;
+  let bar = document.getElementById('barraCambiosCaja');
+  if (!estado) {
+    if (bar) bar.remove();
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'barraCambiosCaja';
+    bar.style.cssText = 'position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:999; background:#1e293b; color:#fff; padding:10px 16px; border-radius:12px; display:flex; align-items:center; gap:10px; box-shadow:0 8px 24px rgba(0,0,0,0.45); border:1px solid #d97706; font-size:0.88rem; white-space:nowrap;';
+    bar.innerHTML = `
+      <span>⚠️ Cambios sin guardar en Caja</span>
+      <button type="button" class="btn btn-exito btn-sm" onclick="guardarCaja();">Guardar</button>
+      <button type="button" class="btn btn-peligro btn-sm" onclick="marcarCambiosCaja(false); renderCajaYBancos();">Cancelar</button>
+    `;
+    document.body.appendChild(bar);
+  }
+}
+
 function toggleAcordeonCajaInicial() {
   const c = document.getElementById('cuerpoAcordeonIni');
   const i = document.getElementById('iconoAcordeonIni');
@@ -499,7 +638,7 @@ function renderCajaYBancos() {
     const c = mapIni.get(v) || 0;
     return `<tr>
       <td><strong>L ${v}</strong></td>
-      <td><input type="number" inputmode="numeric" class="input-billete-ini" data-valor="${v}" value="${c}" min="0" oninput="recalcularCajaEnVivo()"></td>
+      <td><input type="number" inputmode="numeric" class="input-billete-ini" data-valor="${v}" value="${c}" min="0" oninput="recalcularCajaEnVivo(); marcarCambiosCaja(true);"></td>
       <td class="tot-ini-${v}">${fmtL(v * c)}</td>
     </tr>`;
   }).join('');
@@ -508,29 +647,60 @@ function renderCajaYBancos() {
     const c = mapAct.get(v) || 0;
     return `<tr>
       <td><strong>L ${v}</strong></td>
-      <td><input type="number" inputmode="numeric" class="input-billete" data-valor="${v}" value="${c}" min="0" oninput="recalcularCajaEnVivo()"></td>
+      <td><input type="number" inputmode="numeric" class="input-billete" data-valor="${v}" value="${c}" min="0" oninput="recalcularCajaEnVivo(); marcarCambiosCaja(true);"></td>
       <td class="tot-act-${v}">${fmtL(v * c)}</td>
     </tr>`;
   }).join('');
 
   recalcularCajaEnVivo();
 
-  // Fiados pendientes
   document.getElementById('totalFiadosCajaCard').textContent = fmtL(DATOS.saldoFiadosPendiente);
   const tbFiados = document.getElementById('tablaFiadosPendientes');
   const pendientes = (DATOS.fiados || []).filter(f => f.estado === 'Pendiente');
   if (!pendientes.length) {
     tbFiados.innerHTML = '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin fiados pendientes.</td></tr>';
   } else {
-    tbFiados.innerHTML = pendientes.map(f => `<tr>
-      <td><strong>${escHtml(f.cliente)}</strong><br><small style="opacity:0.7;">${escHtml(f.fechaLatam)}</small></td>
-      <td style="font-size:0.84rem;">${escHtml(f.detalle)}</td>
-      <td><strong>${fmtL(f.monto)}</strong></td>
-      <td><button type="button" class="btn btn-exito btn-sm" onclick="cobrarFiadoUI(${f.fila}, ${f.monto})">Cobrar</button></td>
-    </tr>`).join('');
+    const mapaClientes = new Map();
+    pendientes.forEach(f => {
+      const clave = normTxtLocal(f.cliente || 'Cliente');
+      if (!mapaClientes.has(clave)) {
+        mapaClientes.set(clave, { cliente: f.cliente || 'Cliente', total: 0, items: [] });
+      }
+      const g = mapaClientes.get(clave);
+      g.total += f.monto;
+      g.items.push(f);
+    });
+
+    tbFiados.innerHTML = Array.from(mapaClientes.values()).map((g, idx) => {
+      const detId = `det_fiado_${idx}`;
+      const cliEsc = escHtml(g.cliente).replace(/'/g, "\\'");
+      return `
+        <tr style="cursor:pointer;" onclick="toggleDetalleGrupo('${detId}')">
+          <td><strong>${escHtml(g.cliente)}</strong></td>
+          <td style="font-size:0.84rem; opacity:0.85;">${g.items.length} ${g.items.length === 1 ? 'cuenta' : 'cuentas'} ▾</td>
+          <td><strong class="txt-fiado">${fmtL(g.total)}</strong></td>
+          <td onclick="event.stopPropagation()">
+            <button type="button" class="btn btn-exito btn-sm" onclick="cobrarFiadoClienteUI('${cliEsc}', ${g.total})">Cobrar</button>
+          </td>
+        </tr>
+        <tr id="${detId}" class="fila-detalle-hist" style="display:none;">
+          <td colspan="4">
+            <div class="detalle-hist-box">
+              <div class="detalle-hist-titulo"><span>Detalle de ${escHtml(g.cliente)}</span><span>Total: ${fmtL(g.total)}</span></div>
+              ${g.items.map(it => `<div class="detalle-hist-item">
+                <span><strong>${escHtml(it.fechaLatam)}</strong> · ${escHtml(it.detalle)}</span>
+                <span style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                  <strong>${fmtL(it.monto)}</strong>
+                  <button type="button" class="btn btn-exito btn-sm" onclick="cobrarFiadoUI(${it.fila}, ${it.monto})">✓</button>
+                </span>
+              </div>`).join('')}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
   }
 
-  // Bancos
   document.getElementById('saldoBacTxt').textContent = fmtL(DATOS.bancos?.bac?.saldo || 0);
   document.getElementById('saldoAtlantidaTxt').textContent = fmtL(DATOS.bancos?.atlantida?.saldo || 0);
   const movs = [...(DATOS.bancos?.bac?.movimientos || []), ...(DATOS.bancos?.atlantida?.movimientos || [])]
@@ -540,10 +710,9 @@ function renderCajaYBancos() {
     <td>${escHtml(m.fechaLatam)}</td>
     <td>${escHtml(m.banco)}</td>
     <td style="font-size:0.8rem;">${escHtml(m.detalle)}</td>
-    <td style="color:${m.tipo === 'Retiro' ? 'var(--peligro)' : 'var(--exito)'}; font-weight:700;">${m.tipo === 'Retiro' ? '-' : '+'}${fmtL(m.monto)}</td>
+    <td style="color:${m.tipo === 'Retiro' ? 'var(--peligro)' : 'var(--color-efectivo)'}; font-weight:700;">${m.tipo === 'Retiro' ? '-' : '+'}${fmtL(m.monto)}</td>
   </tr>`).join('') : '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin movimientos bancarios.</td></tr>';
 
-  // Compras del día (descontadas en el cuadre)
   document.getElementById('totalComprasHoyLabel').textContent = 'Hoy: ' + fmtL(DATOS.comprasHoy);
   const compHoy = (DATOS.compras || []).filter(c => c.fechaIso === DATOS.hoyIso);
   const tbComp = document.getElementById('tablaComprasCaja');
@@ -574,7 +743,6 @@ function recalcularCajaEnVivo() {
   document.getElementById('resumenCajaInicialHeader').textContent = fmtL(totIni);
   document.getElementById('totalCaja').textContent = fmtL(totAct);
 
-  // Cuadre exacto: Caja Inicial + Ventas Efectivo + Fiados Cobrados Hoy + Retiros Banco - Compras Hoy
   const movNetos = (DATOS.ventasEfectivoHoy || 0) + (DATOS.fiadosCobradosHoy || 0) + (DATOS.retirosBancoHoy || 0) - (DATOS.comprasHoy || 0);
   const esperado = totIni + movNetos;
   const diff = totAct - esperado;
@@ -606,7 +774,12 @@ function guardarCaja() {
   const { act, ini } = leerArreglosCaja();
   actualizarSyncDot('syncing', 'Guardando caja...');
   google.script.run
-    .withSuccessHandler(data => { aplicarDatos(data); actualizarSyncDot('ok'); mostrarToast('💾 Conteo de caja guardado', 'ok'); })
+    .withSuccessHandler(data => {
+      marcarCambiosCaja(false);
+      aplicarDatos(data);
+      actualizarSyncDot('ok');
+      mostrarToast('💾 Conteo de caja guardado', 'ok');
+    })
     .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
     .guardarArqueoCaja(act, ini);
 }
@@ -615,7 +788,11 @@ function cerrarDiaCaja() {
   if (!confirm('¿Cerrar el día y dejar el efectivo actual como Caja Inicial de mañana?')) return;
   const { act } = leerArreglosCaja();
   google.script.run
-    .withSuccessHandler(res => { aplicarDatos(res.datos); mostrarToast('🔒 ' + (res.mensaje || 'Día cerrado'), 'ok'); })
+    .withSuccessHandler(res => {
+      marcarCambiosCaja(false);
+      aplicarDatos(res.datos);
+      mostrarToast('🔒 ' + (res.mensaje || 'Día cerrado'), 'ok');
+    })
     .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
     .cerrarDiaYPrepararSiguiente(act);
 }
@@ -626,20 +803,23 @@ function copiarInicialACajaActual() {
     if (dest) dest.value = inp.value;
   });
   recalcularCajaEnVivo();
+  marcarCambiosCaja(true);
 }
 
 function limpiarCajaActual() {
   document.querySelectorAll('.input-billete').forEach(i => i.value = 0);
   recalcularCajaEnVivo();
+  marcarCambiosCaja(true);
 }
 
 function limpiarCajaInicial() {
   document.querySelectorAll('.input-billete-ini').forEach(i => i.value = 0);
   recalcularCajaEnVivo();
+  marcarCambiosCaja(true);
 }
 
 function cobrarFiadoUI(id, montoTotal) {
-  const val = prompt(`¿Cuánto abona el cliente? (Total: L ${montoTotal})`, montoTotal);
+  const val = prompt(`¿Cuánto abona a esta cuenta? (Total: L ${montoTotal})`, montoTotal);
   if (val === null) return;
   const abono = Math.round(Number(val) || 0);
   if (abono <= 0) return;
@@ -647,6 +827,17 @@ function cobrarFiadoUI(id, montoTotal) {
     .withSuccessHandler(data => { aplicarDatos(data); mostrarToast('✅ Pago de fiado registrado', 'ok'); })
     .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
     .cobrarFiado(id, abono);
+}
+
+function cobrarFiadoClienteUI(cliente, montoTotal) {
+  const val = prompt(`¿Cuánto abona ${cliente}? (Total que debe: L ${montoTotal})`, montoTotal);
+  if (val === null) return;
+  const abono = Math.round(Number(val) || 0);
+  if (abono <= 0) return;
+  google.script.run
+    .withSuccessHandler(data => { aplicarDatos(data); mostrarToast(`✅ Abono de ${cliente} registrado`, 'ok'); })
+    .withFailureHandler(err => mostrarToast('Error: ' + err, 'err'))
+    .cobrarFiadoClienteGeneral(cliente, abono);
 }
 
 function retirarBanco(banco) {
@@ -665,7 +856,66 @@ function eliminarCompraCaja(id) {
     .eliminarCompra(id);
 }
 
-/* ==================== PÁGINA 4: HISTORIAL ==================== */
+/* ==================== PÁGINA 4: HISTORIAL (AGRUPADO POR PRODUCTO) ==================== */
+function formatearRangoFechasCorto(fechasIso) {
+  const unicas = [...new Set((fechasIso || []).filter(Boolean))].sort();
+  if (!unicas.length) return '';
+  const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  const parse = iso => {
+    const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+    return { y, m, d, mesTxt: meses[(m || 1) - 1] || '' };
+  };
+  if (unicas.length === 1) {
+    const f = parse(unicas[0]);
+    return `${f.d} ${f.mesTxt} ${f.y}`;
+  }
+  const ini = parse(unicas[0]);
+  const fin = parse(unicas[unicas.length - 1]);
+  if (ini.y === fin.y && ini.m === fin.m) {
+    return `${ini.d} a ${fin.d} ${fin.mesTxt}`;
+  }
+  return `${ini.d} ${ini.mesTxt} a ${fin.d} ${fin.mesTxt}`;
+}
+
+function agruparVentasPorProducto(lista) {
+  const mapa = new Map();
+  (lista || []).forEach(v => {
+    const clave = normTxtLocal(v.producto || 'Producto');
+    if (!mapa.has(clave)) {
+      mapa.set(clave, {
+        producto: v.producto || 'Producto',
+        total: 0,
+        unidades: 0,
+        fechas: [],
+        metodos: new Set(),
+        items: []
+      });
+    }
+    const g = mapa.get(clave);
+    g.total += v.subtotal;
+    g.unidades += v.cantidad;
+    g.fechas.push(v.fechaIso);
+    g.metodos.add(v.metodo || 'Efectivo');
+    g.items.push(v);
+  });
+
+  return Array.from(mapa.values())
+    .map(g => {
+      g.items.sort((a, b) => (b.fechaIso + b.hora).localeCompare(a.fechaIso + a.hora));
+      g.rangoTxt = formatearRangoFechasCorto(g.fechas);
+      g.metodoUnico = g.metodos.size === 1 ? Array.from(g.metodos)[0] : 'Varios';
+      return g;
+    })
+    .sort((a, b) => b.total - a.total);
+}
+
+function badgeMetodoHistorialHtml(metodo) {
+  if (metodo === 'Varios') {
+    return `<span class="badge-metodo badge-varios">Varios</span>`;
+  }
+  return badgeMetodoHtml(metodo);
+}
+
 function cambiarModoHistorial(modo) {
   modoHistorial = modo;
   document.getElementById('tabHistDia').classList.toggle('activa', modo === 'dia');
@@ -674,6 +924,21 @@ function cambiarModoHistorial(modo) {
   document.getElementById('wrapFiltroDia').style.display = modo === 'dia' ? 'flex' : 'none';
   document.getElementById('wrapFiltroMes').style.display = modo === 'mes' ? 'flex' : 'none';
   renderHistorialFiltrado();
+}
+
+function alEscribirBusquedaHistorial() {
+  const val = document.getElementById('inputBuscarHistorial')?.value || '';
+  document.getElementById('clearBuscarHistorial')?.classList.toggle('visible', val.length > 0);
+  renderHistorialFiltrado();
+}
+
+function limpiarBusquedaHistorial() {
+  const inp = document.getElementById('inputBuscarHistorial');
+  if (!inp) return;
+  inp.value = '';
+  document.getElementById('clearBuscarHistorial')?.classList.remove('visible');
+  renderHistorialFiltrado();
+  inp.focus();
 }
 
 function renderHistorialFiltrado() {
@@ -695,6 +960,18 @@ function renderHistorialFiltrado() {
     filtradas = todas.filter(v => v.fechaIso >= limIso);
   }
 
+  const qHistRaw = (document.getElementById('inputBuscarHistorial')?.value || '').trim();
+  const qHistNorm = normTxtLocal(qHistRaw);
+  if (qHistNorm) {
+    filtradas = filtradas.filter(v => {
+      const mNorm = normTxtLocal(v.metodo);
+      if (qHistNorm === 'banco' || qHistNorm === 'bancos') {
+        return mNorm.includes('bac') || mNorm.includes('atl');
+      }
+      return coincideBusqueda(`${v.producto} ${v.metodo}`, qHistRaw);
+    });
+  }
+
   let tot = 0, ef = 0, ban = 0, fia = 0;
   filtradas.forEach(v => {
     tot += v.subtotal;
@@ -703,10 +980,14 @@ function renderHistorialFiltrado() {
     else ban += v.subtotal;
   });
 
-  const grupos = agruparVentas(filtradas);
+  const grupos = agruparVentasPorProducto(filtradas);
   document.getElementById('totalHistorialPeriodo').textContent = fmtL(tot);
-  document.getElementById('cantidadVentasPeriodo').textContent = `${grupos.length} ventas`;
-  document.getElementById('desgloseMetodosHist').innerHTML = `<span>Ef: ${fmtL(ef)}</span><span>Ban: ${fmtL(ban)}</span><span>Fiado: ${fmtL(fia)}</span>`;
+  document.getElementById('cantidadVentasPeriodo').textContent = `${filtradas.length} ventas · ${grupos.length} prod.`;
+  document.getElementById('desgloseMetodosHist').innerHTML = `
+    <span class="txt-efectivo" style="font-weight:700;">Efectivo: ${fmtL(ef)}</span>
+    <span class="txt-bancos" style="font-weight:700;">Bancos: ${fmtL(ban)}</span>
+    <span class="txt-fiado" style="font-weight:700;">Fiado: ${fmtL(fia)}</span>
+  `;
 
   if (!grupos.length) {
     tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; opacity:0.6;">Sin ventas en este período.</td></tr>';
@@ -715,24 +996,41 @@ function renderHistorialFiltrado() {
 
   tbody.innerHTML = grupos.map((g, idx) => {
     const detId = `det_hist_${idx}`;
-    const resumen = g.items.length === 1 ? g.items[0].producto : `${g.items.length} productos`;
+    const esGrupo = g.items.length > 1;
     const filasJson = JSON.stringify(g.items.map(it => it.fila));
+    const pUnit = g.items[0] ? g.items[0].precio : 0;
     return `
       <tr style="cursor:pointer;" onclick="toggleDetalleGrupo('${detId}')">
-        <td>${escHtml(g.fechaLatam)}<br><small style="opacity:0.7;">${escHtml(g.hora)}</small></td>
-        <td><strong>${escHtml(resumen)}</strong></td>
-        <td>${badgeMetodoHtml(g.metodo)}</td>
+        <td style="white-space:nowrap;">${escHtml(g.rangoTxt)}</td>
+        <td><strong>${escHtml(g.producto)}</strong><br><small style="opacity:0.72;">${g.unidades} ${g.unidades === 1 ? 'ud.' : 'uds.'}</small></td>
+        <td>${badgeMetodoHistorialHtml(g.metodoUnico)}</td>
         <td><strong>${fmtL(g.total)}</strong></td>
         <td onclick="event.stopPropagation()">
-          <button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})'>🗑️</button>
+          ${esGrupo
+            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">Detalle ▾</button>`
+            : `<button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})' title="Eliminar">✕</button>`}
         </td>
       </tr>
       <tr id="${detId}" class="fila-detalle-hist" style="display:none;">
         <td colspan="5">
           <div class="detalle-hist-box">
+            <div class="detalle-hist-titulo">
+              <span>${escHtml(g.producto)} (${g.items.length} ${g.items.length === 1 ? 'registro' : 'registros'}) - P. unit: ${fmtL(pUnit)}</span>
+              ${esGrupo ? `<button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})'>✕ Eliminar grupo</button>` : ''}
+            </div>
             ${g.items.map(it => `<div class="detalle-hist-item">
-              <span>${it.cantidad}x ${escHtml(it.producto)} (${fmtL(it.precio)})</span>
-              <strong>${fmtL(it.subtotal)}</strong>
+              <span style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:0.86rem;">
+                <span><span style="color:#94a3b8;">Día:</span> <strong style="color:inherit;">${escHtml(it.fechaLatam)}</strong></span>
+                <span><span style="color:#94a3b8;">Hora:</span> <strong style="color:inherit;">${escHtml(it.hora)}</strong></span>
+                <span><span style="color:#94a3b8;">Cantidad:</span> <strong style="color:inherit;">${it.cantidad} und.</strong></span>
+                ${badgeMetodoHtml(it.metodo)}
+              </span>
+              <span style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                <strong>${fmtL(it.subtotal)}</strong>
+                <button type="button" class="btn-edit-prod-card" title="Editar fecha y hora"
+                  onclick="event.stopPropagation(); abrirModalEditarFechaHora('venta', '${it.fila}', '${escHtml(it.fechaIso)}', '${escHtml(it.hora)}')">✏️</button>
+                <button type="button" class="btn btn-peligro btn-sm" onclick="borrarVentaIndividual(${it.fila})" title="Eliminar ítem">✕</button>
+              </span>
             </div>`).join('')}
           </div>
         </td>
@@ -752,14 +1050,20 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('DOMContentLoaded', () => {
   if (localStorage.getItem('pulperia_tema') === 'oscuro') {
+    document.documentElement.classList.add('oscuro');
     document.body.classList.add('oscuro');
-    const ico = document.getElementById('icoTemaMenu');
-    const txt = document.getElementById('txtTemaMenu');
-    if (ico) ico.textContent = '☀️';
-    if (txt) txt.textContent = 'Modo Claro';
+    ['Menu', 'Login'].forEach(suf => {
+      const ico = document.getElementById('icoTema' + suf);
+      const txt = document.getElementById('txtTema' + suf);
+      if (ico) ico.textContent = '☀️';
+      if (txt) txt.textContent = 'Modo Claro';
+    });
   }
   const pg = localStorage.getItem('pulperia_pagina') || 'p1';
   cambiarPagina(pg);
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
   if (typeof sb !== 'undefined') {
     sb.auth.getSession().then(({ data }) => {
       if (data && data.session) sincronizarTodo(false);
