@@ -77,7 +77,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Scrollbar discreta */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--borde); border-radius: 99px; }
@@ -170,7 +169,6 @@ body.oscuro .barra {
 }
 .nav-btn .nav-ico { font-size: 1rem; }
 
-/* Badge rojo de productos en carrito */
 .badge-nav-carrito {
   display: none;
   position: absolute;
@@ -214,7 +212,6 @@ body.oscuro .barra {
   transform: translateY(-1px);
 }
 
-/* Notificaciones Toast */
 .toast-container {
   position: fixed;
   top: 70px;
@@ -246,7 +243,6 @@ body.oscuro .barra {
 .toast-msg.warn { border-left-color: var(--alerta); }
 .toast-msg.err { border-left-color: var(--peligro); }
 
-/* Drawer Lateral */
 .drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -431,13 +427,13 @@ body.oscuro .barra {
    4. FORMULARIOS, INPUTS, AUTOCOMPLETADO Y BOTONES
    ========================================================================== */
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; width: 100%; }
-.field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 110px; position: relative; }
+.field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; position: relative; }
 label { font-size: 0.83rem; font-weight: 600; color: var(--texto-sec); }
 
 input, select {
   width: 100%;
   height: 46px;
-  padding: 10px 14px;
+  padding: 10px 12px;
   font-size: 16px;
   border: 1px solid var(--borde);
   border-radius: var(--radio-sm);
@@ -562,7 +558,6 @@ input:focus, select:focus {
 .btn-sec:hover { border-color: var(--primario); color: var(--primario); }
 .btn-sm { min-height: 34px; padding: 5px 11px; font-size: 0.82rem; border-radius: 9px; }
 
-/* Botones - y + del carrito */
 .qty-control-carrito {
   display: inline-flex;
   align-items: center;
@@ -599,7 +594,6 @@ input:focus, select:focus {
   font-size: 0.92rem;
 }
 
-/* Hover rojo para botones de cerrar / salir / cancelar */
 .btn-cerrar-rojo:hover,
 .btn-sec.btn-cerrar-rojo:hover {
   border-color: var(--peligro) !important;
@@ -634,8 +628,8 @@ input:focus, select:focus {
 .precio-readonly-box {
   width: 100%;
   height: 46px;
-  padding: 10px 12px;
-  font-size: 1rem;
+  padding: 10px 10px;
+  font-size: 0.96rem;
   font-weight: 800;
   border: 1px dashed var(--borde);
   border-radius: var(--radio-sm);
@@ -647,6 +641,7 @@ input:focus, select:focus {
   display: flex;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;
 }
 
 .panel-cobro-superior {
@@ -671,7 +666,6 @@ input:focus, select:focus {
   border-top: 1px solid var(--borde);
 }
 
-/* Acordeones compactos en panel de cobro */
 .acordeon-venta-opt {
   border: 1px solid var(--borde);
   border-radius: 12px;
@@ -1334,62 +1328,25 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
   filter: none !important;
 }
 
-.badge-efectivo {
-  background: var(--color-efectivo-bg) !important;
-  color: var(--color-efectivo) !important;
-}
-
-.badge-bac,
-.badge-atl,
-.badge-varios {
-  background: var(--color-bancos-bg) !important;
-  color: var(--color-bancos) !important;
-}
-
-.badge-fiado {
-  background: var(--color-fiado-bg) !important;
-  color: var(--color-fiado) !important;
-}
-
-#resumenEfectivoHoy,
-.txt-efectivo {
-  color: var(--color-efectivo) !important;
-}
-
-#resumenBancosHoy,
-.txt-bancos {
-  color: var(--color-bancos) !important;
-}
-
-#resumenFiadoHoy,
-.txt-fiado {
-  color: var(--color-fiado) !important;
-}
+.badge-efectivo { background: var(--color-efectivo-bg) !important; color: var(--color-efectivo) !important; }
+.badge-bac, .badge-atl, .badge-varios { background: var(--color-bancos-bg) !important; color: var(--color-bancos) !important; }
+.badge-fiado { background: var(--color-fiado-bg) !important; color: var(--color-fiado) !important; }
+#resumenEfectivoHoy, .txt-efectivo { color: var(--color-efectivo) !important; }
+#resumenBancosHoy, .txt-bancos { color: var(--color-bancos) !important; }
+#resumenFiadoHoy, .txt-fiado { color: var(--color-fiado) !important; }
 
 /* ==========================================================================
-   11. MEJORAS VISUALES PARA NUEVOS USUARIOS
+   11. MEJORAS VISUALES Y COMPONENTES EXTRA
    ========================================================================== */
-/* Botón Cerrar Sesión: mismo fondo/texto que los demás, borde rojo; hover relleno rojo y letras blancas */
 .drawer-item-peligro {
   border-color: var(--peligro);
   background: var(--celda-producto);
   color: var(--texto);
 }
-.drawer-item-peligro small {
-  color: var(--texto-sec);
-  opacity: 1;
-}
-.drawer-item-peligro:hover {
-  border-color: var(--peligro);
-  background: var(--peligro);
-  color: #fff;
-}
-.drawer-item-peligro:hover small {
-  color: #fff;
-  opacity: 0.92;
-}
+.drawer-item-peligro small { color: var(--texto-sec); opacity: 1; }
+.drawer-item-peligro:hover { border-color: var(--peligro); background: var(--peligro); color: #fff; }
+.drawer-item-peligro:hover small { color: #fff; opacity: 0.92; }
 
-/* Etiqueta "En vivo" en Ventas de Hoy */
 .badge-en-vivo {
   display: inline-flex;
   align-items: center;
@@ -1403,15 +1360,9 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
   color: var(--exito);
 }
 
-/* Resalte sutil para alerta de stock bajo / agotados */
-.acordeon-inv-cat.tiene-alertas {
-  border-color: rgba(245, 158, 11, 0.65);
-}
-.acordeon-inv-cat.tiene-alertas .acordeon-inv-header {
-  background: var(--alerta-suave);
-}
+.acordeon-inv-cat.tiene-alertas { border-color: rgba(245, 158, 11, 0.65); }
+.acordeon-inv-cat.tiene-alertas .acordeon-inv-header { background: var(--alerta-suave); }
 
-/* Botón flotante para volver arriba */
 .btn-volver-arriba {
   position: fixed;
   bottom: 84px;
@@ -1430,24 +1381,224 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
   box-shadow: var(--sombra);
   transition: transform 0.15s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
-.btn-volver-arriba.visible {
-  display: flex;
-  animation: fadeInPag 0.18s ease;
-}
-.btn-volver-arriba:hover {
-  border-color: var(--primario);
-  background: var(--primario);
-  color: #fff;
-  transform: translateY(-2px);
-}
-.btn-volver-arriba:active {
-  transform: scale(0.95);
-}
+.btn-volver-arriba.visible { display: flex; animation: fadeInPag 0.18s ease; }
+.btn-volver-arriba:hover { border-color: var(--primario); background: var(--primario); color: #fff; transform: translateY(-2px); }
+.btn-volver-arriba:active { transform: scale(0.95); }
 @media (max-width: 720px) {
   .btn-volver-arriba {
     bottom: calc(130px + env(safe-area-inset-bottom));
     right: 14px;
     width: 42px;
     height: 42px;
+  }
+}
+
+/* ==================== VISTA HÍBRIDA DE CAJA ==================== */
+.caja-subtabs-movil { display: none; margin-bottom: 12px; }
+.caja-col-der { display: contents; }
+
+@media (min-width: 769px) {
+  .caja-col-der { display: flex; flex-direction: column; gap: 14px; }
+  #cajaSecEfectivo, #cajaSecFiadosBancos, #cajaSecCompras { display: block !important; }
+}
+@media (max-width: 768px) {
+  .caja-subtabs-movil { display: flex; }
+  #p2 .two-col { display: block; }
+  .caja-sec-panel { display: none; }
+  .caja-sec-panel.activa-movil { display: block; }
+}
+
+.cuadre-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cuadre-kpi-strip .kpi-pill { min-width: 0; overflow: hidden; }
+.cuadre-kpi-strip .kpi-pill span,
+.cuadre-kpi-strip .kpi-pill strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cuadre-desglose-txt {
+  font-size: 0.78rem;
+  color: var(--texto-sec);
+  opacity: 0.85;
+  text-align: center;
+  line-height: 1.4;
+  margin: 4px 0 10px;
+}
+
+/* ==========================================================================
+   12. PROVEEDORES (PC Y MÓVIL ALINEADOS)
+   ========================================================================== */
+.prov-tabs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.prov-tabs-grid .pestana {
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  padding: 10px 8px;
+}
+
+.prov-check-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 12px;
+  border-radius: var(--radio-sm);
+  border: 1px solid var(--borde);
+  background: var(--celda-producto);
+  color: var(--texto);
+  cursor: pointer;
+  user-select: none;
+  margin: 0;
+  white-space: nowrap;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.prov-check-pill input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--primario);
+  flex-shrink: 0;
+}
+
+/* Fila 1: Proveedor + Sumar al stock */
+.prov-top-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.prov-col-prov { flex: 1 1 auto; margin: 0; }
+.prov-col-stock { flex: 0 0 auto; margin: 0; }
+
+/* Fila 2: Producto + Cant + Costo + Regalo + Agregar */
+.prov-item-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+  align-items: flex-end;
+  margin-bottom: 10px;
+}
+.prov-col-prod { flex: 1 1 auto; min-width: 180px; margin: 0; }
+.prov-col-cant { flex: 0 0 72px; max-width: 72px; margin: 0; }
+.prov-col-costo { flex: 0 0 110px; max-width: 110px; margin: 0; }
+.prov-col-regalo { flex: 0 0 auto; margin: 0; }
+.prov-col-btn { flex: 0 0 auto; white-space: nowrap; height: 46px; }
+
+/* Fila 3: Flete + ISV 15% + Fecha + Hora */
+.prov-extras-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  margin-top: 12px;
+}
+.prov-extras-grid .field { margin: 0; min-width: 0; }
+.prov-extras-grid label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.isv-combo-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+}
+.isv-combo-box input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: var(--primario);
+}
+
+.prov-col-flete { flex: 0 0 110px; max-width: 110px; }
+.prov-col-isv { flex: 0 0 135px; max-width: 135px; }
+.prov-col-fecha { flex: 0 0 155px; max-width: 155px; }
+.prov-col-hora { flex: 0 0 130px; max-width: 130px; }
+
+@media (max-width: 700px) {
+  .prov-top-row { flex-wrap: nowrap; gap: 8px; }
+  .prov-col-prov { flex: 1 1 auto; min-width: 0; }
+  .prov-col-stock { flex: 0 0 auto; }
+  .prov-col-stock .prov-check-pill { width: auto; justify-content: center; padding: 0 10px; font-size: 0.82rem; }
+
+  .prov-item-row { flex-wrap: wrap; gap: 8px; }
+  .prov-col-prod { flex: 0 0 100%; max-width: 100%; }
+  .prov-col-cant { flex: 0 0 68px; max-width: 68px; }
+  .prov-col-costo { flex: 1 1 95px; max-width: none; }
+  .prov-col-regalo { flex: 0 0 auto; }
+  .prov-col-btn { flex: 0 0 100%; width: 100%; }
+
+  .prov-col-flete { flex: 0 0 150px; max-width: 150px; }
+  .prov-col-isv { flex: 1 1 150px; max-width: none; }
+  .prov-col-fecha { flex: 1 1 140px; max-width: none; }
+  .prov-col-hora { flex: 0 0 120px; max-width: 120px; }
+}
+/* ===== FILA DE NUEVA VENTA: 2 LÍNEAS CON TAMAÑO NORMAL (MÓVIL) ===== */
+@media (max-width: 768px) {
+  #p1 .card > .row {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: flex-end !important;
+    justify-content: flex-start !important;
+    gap: 10px 8px !important;
+  }
+
+  /* 1. Buscar Producto (Fila 1, izquierda, tamaño normal) */
+  #p1 .card > .row > .field:nth-child(1) {
+    flex: 1 1 200px !important;
+    max-width: 270px !important;
+    min-width: 150px !important;
+    margin-bottom: 0 !important;
+  }
+
+  /* 2. Cantidad (Fila 1, derecha, angosto) */
+  #p1 .card > .row > .field:nth-child(2) {
+    flex: 0 0 100px !important;
+    max-width: 100px !important;
+    margin-bottom: 0 !important;
+  }
+
+  /* 3. Precio Unit. (Fila 2, izquierda, tamaño normal) */
+  #p1 .card > .row > .field:nth-child(3) {
+    flex: 0 0 110px !important;
+    max-width: 110px !important;
+    margin-bottom: 0 !important;
+  }
+
+  /* 4. Botón + Agregar (Fila 2, derecha, tamaño normal de botón) */
+  #p1 #btnAgregarItem {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    height: 42px !important;
+    padding: 0 16px !important;
+    white-space: nowrap !important;
+    margin-bottom: 0 !important;
+  }
+
+  #p1 #busquedaProd,
+  #p1 #cantVenta,
+  #p1 #displayPrecioUnit {
+    height: 42px !important;
+    width: 100% !important;
   }
 }

@@ -836,7 +836,8 @@ function recalcularTotalCompraUI() {
 function guardarCompraDetallada() {
   if (!carritoCompra.length) { mostrarToast('Agrega al menos un producto', 'warn'); return; }
   const prov = document.getElementById('inputProvCompra').value.trim() || 'General';
-  const sumar = document.getElementById('checkSumarInventario').value === 'SI';
+  const chkStock = document.getElementById('checkSumarInventario');
+  const sumar = chkStock ? chkStock.checked : true;
   const trans = Math.max(0, Number(document.getElementById('transporteCompra')?.value) || 0);
   const sumarIsv = Boolean(document.getElementById('chkIsvCompra')?.checked);
   const sub = carritoCompra.reduce((a, it) => a + (Number(it.costoTotal) || 0), 0);
@@ -853,6 +854,9 @@ function guardarCompraDetallada() {
       if (chkIsv) chkIsv.checked = false;
       if (document.getElementById('fechaCompraCustom')) document.getElementById('fechaCompraCustom').value = '';
       if (document.getElementById('horaCompraCustom')) document.getElementById('horaCompraCustom').value = '';
+      document.getElementById('cuerpoAcordeonFechaCompra')?.classList.remove('abierto');
+      const ifc = document.getElementById('icoAcordeonFechaCompra');
+      if (ifc) ifc.textContent = '▾';
       renderCarritoCompra();
       aplicarDatos(data);
       actualizarSyncDot('ok');

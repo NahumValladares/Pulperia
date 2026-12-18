@@ -22,6 +22,7 @@ let sincronizacionEnCurso = false;
 let paginaActual = 'p1';
 let filaEditandoProd = null;
 let cajaTieneCambios = false;
+let timerBlurCaja = null;
 
 function escHtml(t) {
   return String(t || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -162,6 +163,24 @@ function cambiarPagina(id) {
   if (id === 'p4') renderHistorialFiltrado();
   if (id === 'p5' && typeof renderSeccionProveedores === 'function') renderSeccionProveedores();
   if (id === 'p6' && typeof renderEstadisticas === 'function') renderEstadisticas();
+}
+
+function cambiarSubVistaCajaMovil(vista) {
+  const mapTabs = {
+    efectivo: 'tabCajaEfectivo',
+    fiadosBancos: 'tabCajaFiadosBancos',
+    compras: 'tabCajaCompras'
+  };
+  const mapSecs = {
+    efectivo: 'cajaSecEfectivo',
+    fiadosBancos: 'cajaSecFiadosBancos',
+    compras: 'cajaSecCompras'
+  };
+
+  Object.keys(mapTabs).forEach(k => {
+    document.getElementById(mapTabs[k])?.classList.toggle('activa', k === vista);
+    document.getElementById(mapSecs[k])?.classList.toggle('activa-movil', k === vista);
+  });
 }
 
 /* ==================== SINCRONIZACIÓN CON SUPABASE ==================== */
@@ -718,24 +737,55 @@ function borrarGrupoVentas(filas) {
 }
 
 /* ==================== PÁGINA 2: CAJA, BANCOS Y FIADOS ==================== */
-function marcarCambiosCaja(estado) {
-  cajaTieneCambios = estado;
-  let bar = document.getElementById('barraCambiosCaja');
-  if (!estado) {
-    if (bar) bar.remove();
-    return;
+function marcarCambioCaja() {
+  cajaTieneCambios = true;
+  recalcularCajaEnVivo();
+}
+
+function cancelarTimerBlurCaja() {
+  if (timerBlurCaja) {
+    clearTimeout(timerBlurCaja);
+    timerBlurCaja = null;
   }
-  if (!bar) {
-    bar = document.createElement('div');
-    bar.id = 'barraCambiosCaja';
-    bar.style.cssText = 'position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:999; background:#1e293b; color:#fff; padding:10px 16px; border-radius:12px; display:flex; align-items:center; gap:10px; box-shadow:0 8px 24px rgba(0,0,0,0.45); border:1px solid #d97706; font-size:0.88rem; white-space:nowrap;';
-    bar.innerHTML = `
-      <span>⚠️ Cambios sin guardar en Caja</span>
-      <button type="button" class="btn btn-exito btn-sm" onclick="guardarCaja();">Guardar</button>
-      <button type="button" class="btn btn-peligro btn-sm" onclick="marcarCambiosCaja(false); renderCajaYBancos();">Cancelar</button>
-    `;
-    document.body.appendChild(bar);
+}
+
+function verificarBlurCaja() {
+  cancelarTimerBlurCaja();
+  if (!cajaTieneCambios) return;
+
+  timerBlurCaja = setTimeout(() => {
+    const activo = document.activeElement;
+    const sigueEnCaja = activo && activo.closest && (
+      activo.closest('#tablaBilletes') || activo.closest('#tablaBilletesIniciales')
+    );
+    if (!sigueEnCaja && cajaTieneCambios) {
+      abrirModalConfirmarCaja();
+    }
+  }, 200);
+}
+
+function abrirModalConfirmarCaja() {
+  const totalTxt = document.getElementById('totalCaja')?.textContent || 'L 0';
+  const msg = document.getElementById('textoConfirmarCaja');
+  if (msg) {
+    msg.innerHTML = `Modificaste el conteo de billetes.<br>Total actual: <strong>${totalTxt}</strong>. ¿Deseas guardarlo?`;
   }
+  document.getElementById('modalConfirmarCaja')?.classList.add('abierto');
+}
+
+function confirmarGuardarCajaModal() {
+  document.getElementById('modalConfirmarCaja')?.classList.remove('abierto');
+  cancelarTimerBlurCaja();
+  cajaTieneCambios = false;
+  guardarCaja();
+}
+
+function cancelarCambiosCajaModal() {
+  document.getElementById('modalConfirmarCaja')?.classList.remove('abierto');
+  cancelarTimerBlurCaja();
+  cajaTieneCambios = false;
+  renderCajaYBancos();
+  mostrarToast('Cambios en caja descartados', 'warn');
 }
 
 function toggleAcordeonCajaInicial() {
@@ -758,7 +808,7 @@ function renderCajaYBancos() {
     const c = mapIni.get(v) || 0;
     return `<tr>
       <td><strong>L ${v}</strong></td>
-      <td><input type="number" inputmode="numeric" class="input-billete-ini" data-valor="${v}" value="${c}" min="0" oninput="recalcularCajaEnVivo(); marcarCambiosCaja(true);"></td>
+      <td><input type="number" inputmode="numeric" class="input-billete-ini" data-valor="${v}" value="${c}" min="0" onfocus="cancelarTimerBlurCaja(); this.select();" oninput="marcarCambioCaja();" onblur="verificarBlurCaja();"></td>
       <td class="tot-ini-${v}">${fmtL(v * c)}</td>
     </tr>`;
   }).join('');
@@ -767,7 +817,7 @@ function renderCajaYBancos() {
     const c = mapAct.get(v) || 0;
     return `<tr>
       <td><strong>L ${v}</strong></td>
-      <td><input type="number" inputmode="numeric" class="input-billete" data-valor="${v}" value="${c}" min="0" oninput="recalcularCajaEnVivo(); marcarCambiosCaja(true);"></td>
+      <td><input type="number" inputmode="numeric" class="input-billete" data-valor="${v}" value="${c}" min="0" onfocus="cancelarTimerBlurCaja(); this.select();" oninput="marcarCambioCaja();" onblur="verificarBlurCaja();"></td>
       <td class="tot-act-${v}">${fmtL(v * c)}</td>
     </tr>`;
   }).join('');
@@ -833,7 +883,6 @@ function renderCajaYBancos() {
     <td style="color:${m.tipo === 'Retiro' ? 'var(--peligro)' : 'var(--color-efectivo)'}; font-weight:700;">${m.tipo === 'Retiro' ? '-' : '+'}${fmtL(m.monto)}</td>
   </tr>`).join('') : '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin movimientos bancarios.</td></tr>';
 
-  // Compras del día agrupadas con detalle desplegable (igual que Fiados / Ventas)
   const compHoy = (DATOS.compras || []).filter(c => c.fechaIso === DATOS.hoyIso);
   const gruposComp = new Map();
   compHoy.forEach(c => {
@@ -867,7 +916,7 @@ function renderCajaYBancos() {
     const esGrupo = g.items.length > 1;
     const filasJson = JSON.stringify(g.items.map(it => it.fila));
     const extras = [];
-    if (g.transporte > 0) extras.push(`Flete: ${fmtLDec(g.transporte)}`);
+    if (g.transporte !== 0) extras.push(`Flete/Ajuste: ${fmtLDec(g.transporte)}`);
     if (g.isv > 0) extras.push(`ISV 15%: ${fmtLDec(g.isv)}`);
     const extrasTxt = extras.length ? ` · ${extras.join(' · ')}` : '';
 
@@ -898,7 +947,7 @@ function renderCajaYBancos() {
                 <button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${it.fila})" title="Eliminar producto">✕</button>
               </span>
             </div>`).join('')}
-            ${g.transporte > 0 ? `<div class="detalle-hist-item" style="opacity:0.85;"><span>Transporte / Flete</span><strong>${fmtLDec(g.transporte)}</strong></div>` : ''}
+            ${g.transporte !== 0 ? `<div class="detalle-hist-item" style="opacity:0.85;"><span>Transporte / Ajuste</span><strong>${fmtLDec(g.transporte)}</strong></div>` : ''}
             ${g.isv > 0 ? `<div class="detalle-hist-item" style="opacity:0.85;"><span>ISV 15%</span><strong>${fmtLDec(g.isv)}</strong></div>` : ''}
             <div class="detalle-hist-item" style="border-top:1px solid rgba(255,255,255,0.1); padding-top:6px;">
               <strong>Total compra</strong>
@@ -931,13 +980,23 @@ function recalcularCajaEnVivo() {
   document.getElementById('resumenCajaInicialHeader').textContent = fmtL(totIni);
   document.getElementById('totalCaja').textContent = fmtL(totAct);
 
-  const movNetos = (DATOS.ventasEfectivoHoy || 0) + (DATOS.fiadosCobradosHoy || 0) + (DATOS.retirosBancoHoy || 0) - (DATOS.comprasHoy || 0);
+  const efHoy = Number(DATOS.ventasEfectivoHoy) || 0;
+  const fiadosCob = Number(DATOS.fiadosCobradosHoy) || 0;
+  const retBanco = Number(DATOS.retirosBancoHoy) || 0;
+  const compHoy = Number(DATOS.comprasHoy) || 0;
+
+  const movNetos = efHoy + fiadosCob + retBanco - compHoy;
   const esperado = totIni + movNetos;
   const diff = totAct - esperado;
 
   document.getElementById('cuadreInicial').textContent = fmtL(totIni);
   document.getElementById('cuadreVentasEf').textContent = (movNetos >= 0 ? '+' : '') + fmtLDec(movNetos);
   document.getElementById('cuadreEsperado').textContent = fmtLDec(esperado);
+
+  const desgloseEl = document.getElementById('cuadreDesgloseTxt');
+  if (desgloseEl) {
+    desgloseEl.textContent = `Ef. +${fmtL(efHoy)} · Fiados +${fmtL(fiadosCob)} · Retiros +${fmtL(retBanco)} · Compras -${fmtLDec(compHoy)}`;
+  }
 
   const msg = document.getElementById('mensajeCuadre');
   if (Math.abs(diff) < 0.01) {
@@ -959,11 +1018,12 @@ function leerArreglosCaja() {
 }
 
 function guardarCaja() {
+  cancelarTimerBlurCaja();
   const { act, ini } = leerArreglosCaja();
   actualizarSyncDot('syncing', 'Guardando caja...');
   google.script.run
     .withSuccessHandler(data => {
-      marcarCambiosCaja(false);
+      cajaTieneCambios = false;
       aplicarDatos(data);
       actualizarSyncDot('ok');
       mostrarToast('💾 Conteo de caja guardado', 'ok');
@@ -974,10 +1034,11 @@ function guardarCaja() {
 
 function cerrarDiaCaja() {
   if (!confirm('¿Cerrar el día y dejar el efectivo actual como Caja Inicial de mañana?')) return;
+  cancelarTimerBlurCaja();
   const { act } = leerArreglosCaja();
   google.script.run
     .withSuccessHandler(res => {
-      marcarCambiosCaja(false);
+      cajaTieneCambios = false;
       aplicarDatos(res.datos);
       mostrarToast('🔒 ' + (res.mensaje || 'Día cerrado'), 'ok');
     })
@@ -990,20 +1051,20 @@ function copiarInicialACajaActual() {
     const dest = document.querySelectorAll('.input-billete')[idx];
     if (dest) dest.value = inp.value;
   });
-  recalcularCajaEnVivo();
-  marcarCambiosCaja(true);
+  marcarCambioCaja();
+  abrirModalConfirmarCaja();
 }
 
 function limpiarCajaActual() {
   document.querySelectorAll('.input-billete').forEach(i => i.value = 0);
-  recalcularCajaEnVivo();
-  marcarCambiosCaja(true);
+  marcarCambioCaja();
+  abrirModalConfirmarCaja();
 }
 
 function limpiarCajaInicial() {
   document.querySelectorAll('.input-billete-ini').forEach(i => i.value = 0);
-  recalcularCajaEnVivo();
-  marcarCambiosCaja(true);
+  marcarCambioCaja();
+  abrirModalConfirmarCaja();
 }
 
 function cobrarFiadoUI(id, montoTotal) {
