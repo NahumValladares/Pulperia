@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛒</text></svg>">
+  <link rel="apple-touch-icon" href="./icon-192.png">
   <meta name="theme-color" content="#12151c">
   <title>Pulpería</title>
   <script>
@@ -11,12 +12,11 @@
       document.documentElement.classList.add('oscuro');
     }
   </script>
-  <link rel="manifest" href="manifest.json">
+  <link rel="manifest" href="./manifest.json">
   <link rel="stylesheet" href="css/estilos.css">
   <!-- Librería oficial de Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body>
 
 <!-- PANTALLA DE LOGIN (SEGURIDAD SUPABASE AUTH) -->
 <div id="loginOverlay" class="login-overlay">
@@ -312,7 +312,7 @@
           </div>
 
           <div id="cuadreDesgloseTxt" class="cuadre-desglose-txt">
-            Ef. +L 0 · Fiados +L 0 · Retiros +L 0 · Compras -L 0
+            Ef. +L 0 · Fiados +L 0 · Retiros +L 0 · Compras -L 0 · Extras -L 0
           </div>
 
           <div id="mensajeCuadre" class="alerta-cuadre ok">Ingresa tus billetes para verificar el cuadre.</div>
@@ -458,9 +458,10 @@
   <!-- ==================== PÁGINA 5: PROVEEDORES ==================== -->
   <section id="p5" class="pagina">
     <div class="pestanas prov-tabs-grid">
-      <button type="button" class="pestana activa" id="tabProvCompra" onclick="cambiarSubVistaProv('compra')" title="Registrar Compra">🛒 Registrar Compra</button>
+      <button type="button" class="pestana activa" id="tabProvCompra" onclick="cambiarSubVistaProv('compra')" title="Registrar Compra">🛒 Registrar</button>
       <button type="button" class="pestana" id="tabProvPedidos" onclick="cambiarSubVistaProv('pedidos')" title="Historial de Compras">📋 Historial</button>
       <button type="button" class="pestana" id="tabProvLista" onclick="cambiarSubVistaProv('lista')" title="Mis Proveedores">🚚 Proveedores</button>
+      <button type="button" class="pestana" id="tabProvExtra" onclick="cambiarSubVistaProv('extra')" title="Gastos / Extras">💸 Extra</button>
     </div>
 
     <div id="subProvCompra">
@@ -497,12 +498,12 @@
 
           <div class="field prov-col-cant">
             <label for="cantCompra">Cant.</label>
-            <input type="number" inputmode="numeric" id="cantCompra" value="1" min="1" max="999" onkeydown="teclaEnCantidadCompra(event)">
+            <input type="number" inputmode="numeric" id="cantCompra" value="1" min="1" max="999" oninput="alCambiarCantidadCompra()" onkeydown="teclaEnCantidadCompra(event)">
           </div>
 
           <div class="field prov-col-costo">
             <label for="costoTotalCompra">Costo (L)</label>
-            <input type="number" inputmode="decimal" id="costoTotalCompra" placeholder="0.00" min="0" step="any" onkeydown="teclaEnCostoCompra(event)">
+            <input type="number" inputmode="decimal" id="costoTotalCompra" placeholder="0.00" min="0" step="any" oninput="alEditarCostoManualCompra()" onkeydown="teclaEnCostoCompra(event)">
           </div>
 
           <div class="field prov-col-regalo">
@@ -515,8 +516,11 @@
           <button type="button" class="btn btn-primario prov-col-btn" onclick="agregarItemCompra()">+ Agregar</button>
         </div>
 
+        <!-- ETIQUETA ÚLTIMO COSTO -->
+        <div id="infoUltimoCostoCompra" style="font-size:0.8rem; color:var(--texto-sec); min-height:18px; margin-bottom:4px;"></div>
+
         <!-- TABLA CARRITO DE COMPRA -->
-        <div class="table-wrap" style="margin-top:14px;">
+        <div class="table-wrap" style="margin-top:8px;">
           <table>
             <thead><tr><th>Producto</th><th>Cant.</th><th>Costo Unit.</th><th>Total</th><th>Margen Est.</th><th></th></tr></thead>
             <tbody id="tablaCarritoCompra"><tr><td colspan="6" style="text-align:center; opacity:0.6;">Agrega productos para armar la compra.</td></tr></tbody>
@@ -617,6 +621,59 @@
         <div class="table-wrap"><table><thead><tr><th>Fecha / Hora</th><th>Resumen</th><th>Total</th><th></th></tr></thead><tbody id="tablaComprasProveedor"></tbody></table></div>
       </div>
     </div>
+
+    <!-- SUB-PESTAÑA 4: EXTRA / GASTOS (SALIDAS DE EFECTIVO) -->
+    <div id="subProvExtra" style="display:none;">
+      <div class="card">
+        <h2>💸 Registrar Gasto / Salida Extra</h2>
+        <div class="row" style="margin-bottom:10px;">
+          <div class="field" style="flex:2; min-width:180px;">
+            <label for="gastoConcepto">Concepto</label>
+            <input type="text" id="gastoConcepto" placeholder="Ej. Bolsas, hielo, luz, pasaje...">
+          </div>
+          <div class="field" style="min-width:140px;">
+            <label for="gastoCategoria">Categoría</label>
+            <select id="gastoCategoria">
+              <option value="Operativo">Operativo</option>
+              <option value="Servicios">Servicios (Luz/Agua)</option>
+              <option value="Transporte">Transporte / Flete</option>
+              <option value="Personal">Retiro personal</option>
+              <option value="Otro">Otro</option>
+            </select>
+          </div>
+          <div class="field" style="max-width:130px;">
+            <label for="gastoMonto">Monto (L)</label>
+            <input type="number" inputmode="decimal" step="any" min="0" id="gastoMonto" placeholder="0.00">
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:10px;">
+          <div class="field" style="max-width:165px;">
+            <label for="gastoFechaCustom">Fecha (opc.)</label>
+            <input type="date" id="gastoFechaCustom">
+          </div>
+          <div class="field" style="max-width:135px;">
+            <label for="gastoHoraCustom">Hora (opc.)</label>
+            <input type="time" id="gastoHoraCustom">
+          </div>
+          <button type="button" class="btn btn-exito" onclick="guardarGastoUI()">💾 Guardar Gasto</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <h2 style="margin:0;">🧾 Historial de Gastos / Extras</h2>
+          <span id="totalGastosHoyLabel" style="font-weight:700; color:var(--peligro);">Hoy: L 0.00</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Fecha / Hora</th><th>Concepto</th><th>Categoría</th><th>Monto</th><th></th></tr></thead>
+            <tbody id="tablaGastosExtras">
+              <tr><td colspan="5" style="text-align:center; opacity:0.6;">No hay gastos registrados.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ==================== PÁGINA 6: GANANCIA Y MÉTRICAS ==================== -->
@@ -696,27 +753,69 @@
   </div>
 </div>
 
-<!-- MODAL EDITAR FECHA Y HORA (VENTAS / COMPRAS) -->
-<div id="modalEditarFechaHora" class="modal-backdrop">
-  <div class="modal-box" style="max-width:420px;">
-    <div class="modal-header">
-      <h2 id="tituloModalFechaHora">✏️ Editar Fecha y Hora</h2>
-    </div>
-    <input type="hidden" id="efhTipo">
-    <input type="hidden" id="efhId">
-    <div class="modal-grid" style="grid-template-columns:1fr 1fr;">
+<!-- MODAL EDITAR VENTA COMPLETA -->
+<div id="modalEditarVenta" class="modal-backdrop">
+  <div class="modal-box">
+    <div class="modal-header"><h2>✏️ Editar Venta Completa</h2></div>
+    <input type="hidden" id="evId">
+    <input type="hidden" id="evGrupoId">
+    <div class="modal-grid">
+      <div class="field"><label for="evFecha">Fecha</label><input type="date" id="evFecha"></div>
+      <div class="field"><label for="evHora">Hora</label><input type="time" id="evHora"></div>
       <div class="field">
-        <label for="efhFecha">Fecha</label>
-        <input type="date" id="efhFecha">
+        <label for="evMetodo">Método de Pago</label>
+        <select id="evMetodo" onchange="document.getElementById('evWrapCliente').style.display = this.value==='Fiado' ? 'flex' : 'none';">
+          <option value="Efectivo">Efectivo</option>
+          <option value="BAC">BAC</option>
+          <option value="Atlántida">Atlántida</option>
+          <option value="Fiado">Fiado</option>
+        </select>
       </div>
-      <div class="field">
-        <label for="efhHora">Hora</label>
-        <input type="time" id="efhHora">
+      <div class="field" id="evWrapCliente" style="display:none;">
+        <label for="evCliente">Cliente (Fiado)</label>
+        <input type="text" id="evCliente" placeholder="Nombre del cliente">
       </div>
     </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-sec btn-cerrar-rojo" onclick="cerrarModalFechaHora()">Cancelar</button>
-      <button type="button" class="btn btn-exito" onclick="guardarFechaHoraModal()">💾 Guardar</button>
+    <div class="table-wrap" style="margin-top:14px;">
+      <table>
+        <thead><tr><th>Producto</th><th style="width:76px;">Cant.</th><th style="width:94px;">Precio</th><th>Sub.</th><th></th></tr></thead>
+        <tbody id="evItemsBody"></tbody>
+      </table>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between; align-items:center;">
+      <div style="font-weight:800; color:var(--exito); font-size:1.15rem;">Total: <span id="evTotalTxt">L 0</span></div>
+      <div style="display:flex; gap:10px;">
+        <button type="button" class="btn btn-sec btn-cerrar-rojo" onclick="cerrarModalEditarVenta()">Cancelar</button>
+        <button type="button" class="btn btn-exito" onclick="guardarEdicionVentaCompleta()">💾 Guardar Venta</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL EDITAR COMPRA COMPLETA -->
+<div id="modalEditarCompra" class="modal-backdrop">
+  <div class="modal-box">
+    <div class="modal-header"><h2>✏️ Editar Compra Completa</h2></div>
+    <input type="hidden" id="ecGrupoId">
+    <div class="modal-grid">
+      <div class="field"><label for="ecFecha">Fecha</label><input type="date" id="ecFecha"></div>
+      <div class="field"><label for="ecHora">Hora</label><input type="time" id="ecHora"></div>
+      <div class="field"><label for="ecProveedor">Proveedor</label><input type="text" id="ecProveedor"></div>
+      <div class="field"><label for="ecTransporte">Flete / Ajuste (L)</label><input type="number" inputmode="decimal" step="any" id="ecTransporte" oninput="recalcularTotalModalCompra()"></div>
+      <div class="field"><label for="ecIsv">ISV 15% (L)</label><input type="number" inputmode="decimal" step="any" min="0" id="ecIsv" oninput="recalcularTotalModalCompra()"></div>
+    </div>
+    <div class="table-wrap" style="margin-top:14px;">
+      <table>
+        <thead><tr><th>Producto</th><th style="width:76px;">Cant.</th><th style="width:105px;">Costo Tot.</th><th style="width:60px;">Reg.</th><th></th></tr></thead>
+        <tbody id="ecItemsBody"></tbody>
+      </table>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between; align-items:center;">
+      <div style="font-weight:800; color:var(--peligro); font-size:1.15rem;">Total: <span id="ecTotalTxt">L 0.00</span></div>
+      <div style="display:flex; gap:10px;">
+        <button type="button" class="btn btn-sec btn-cerrar-rojo" onclick="cerrarModalEditarCompra()">Cancelar</button>
+        <button type="button" class="btn btn-exito" onclick="guardarEdicionCompraCompleta()">💾 Guardar Compra</button>
+      </div>
     </div>
   </div>
 </div>

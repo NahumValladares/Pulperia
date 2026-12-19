@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CATÁLOGO DE PRODUCTOS, PROVEEDORES, COMPRAS, BUSCADOS Y ESTADÍSTICAS
+   CATÁLOGO DE PRODUCTOS, PROVEEDORES, COMPRAS, GASTOS, BUSCADOS Y ESTADÍSTICAS
    ========================================================================== */
 let categoriaActiva = null;
 let pestanaActiva = null;
@@ -8,8 +8,11 @@ let modoPedidos = 'dia';
 let periodoEstadisticas = 'hoy';
 let carritoCompra = [];
 let productoSeleccionadoCompra = null;
+let costoEditadoManualCompra = false;
 let proveedorDetalleActivo = null;
 let productoResaltadoFila = null;
+let editCompraOriginal = [];
+let editCompraItems = [];
 
 function iconoPorCategoria(cat) {
   const c = normTxtLocal(cat);
@@ -549,46 +552,94 @@ function eliminarProductoDesdeModal() {
     .eliminarProductoCatalogo(fila);
 }
 
-/* ==================== MODAL EDITAR FECHA Y HORA ==================== */
-function abrirModalEditarFechaHora(tipo, id, fechaIso, hora) {
-  document.getElementById('efhTipo').value = tipo;
-  document.getElementById('efhId').value = id;
-  document.getElementById('efhFecha').value = String(fechaIso || '').slice(0, 10);
-  document.getElementById('efhHora').value = String(hora || '').slice(0, 5);
-  document.getElementById('tituloModalFechaHora').textContent = tipo === 'compra' ? '✏️ Editar Fecha de Compra' : '✏️ Editar Fecha de Venta';
-  document.getElementById('modalEditarFechaHora')?.classList.add('abierto');
+/* ==================== MODAL EDITAR COMPRA COMPLETA ==================== */
+function abrirModalEditarCompra(grupoId) {
+  const grupo = (DATOS.compras || []).filter(c => c.grupoId === grupoId);
+  if (!grupo.length) return;
+  editCompraOriginal = grupo.map(x => ({ ...x }));
+  editCompraItems = grupo.map(x => {
+    const esRegalo = String(x.producto || '').toLowerCase().includes('(regalo)') || Number(x.costoTotal) === 0;
+    return {
+      fila: x.fila,
+      producto: x.producto,
+      cantidad: Math.max(1, Number(x.cantidad) || 1),
+      costoTotal: Number(x.costoTotal) || 0,
+      precioVenta: Number(x.precioVenta) || 0,
+      sumoStock: Boolean(x.sumoStock),
+      esRegalo
+    };
+  });
+
+  const base = grupo[0];
+  const sumaTransp = grupo.reduce((a, c) => a + (Number(c.transporte) || 0), 0);
+  const sumaIsv = grupo.reduce((a, c) => a + (Number(c.isv) || 0), 0);
+
+  document.getElementById('ecGrupoId').value = grupoId;
+  document.getElementById('ecFecha').value = String(base.fechaIso || '').slice(0, 10);
+  document.getElementById('ecHora').value = String(base.hora || '').slice(0, 5);
+  document.getElementById('ecProveedor').value = base.proveedor || 'General';
+  document.getElementById('ecTransporte').value = sumaTransp.toFixed(2);
+  document.getElementById('ecIsv').value = sumaIsv.toFixed(2);
+
+  renderItemsModalEditarCompra();
+  document.getElementById('modalEditarCompra')?.classList.add('abierto');
 }
 
-function cerrarModalFechaHora() {
-  document.getElementById('modalEditarFechaHora')?.classList.remove('abierto');
+function cerrarModalEditarCompra() {
+  document.getElementById('modalEditarCompra')?.classList.remove('abierto');
 }
 
-function guardarFechaHoraModal() {
-  const tipo = document.getElementById('efhTipo').value;
-  const id = document.getElementById('efhId').value;
-  const fecha = document.getElementById('efhFecha').value;
-  const hora = document.getElementById('efhHora').value;
+function renderItemsModalEditarCompra() {
+  const tbody = document.getElementById('ecItemsBody');
+  if (!tbody) return;
+  tbody.innerHTML = editCompraItems.map((it, i) => `
+    <tr>
+      <td><strong>${escHtml(it.producto)}</strong></td>
+      <td><input type="number" inputmode="numeric" min="1" value="${it.cantidad}" oninput="editCompraItems[${i}].cantidad=Math.max(1,Number(this.value)||1); recalcularTotalModalCompra();" style="height:36px;"></td>
+      <td><input type="number" inputmode="decimal" step="any" min="0" value="${it.esRegalo ? 0 : it.costoTotal}" ${it.esRegalo ? 'disabled' : ''} oninput="editCompraItems[${i}].costoTotal=Math.max(0,Number(this.value)||0); recalcularTotalModalCompra();" style="height:36px;"></td>
+      <td style="text-align:center;"><input type="checkbox" ${it.esRegalo ? 'checked' : ''} onchange="editCompraItems[${i}].esRegalo=this.checked; if(this.checked) editCompraItems[${i}].costoTotal=0; renderItemsModalEditarCompra();" style="width:18px; height:18px;"></td>
+      <td><button type="button" class="btn btn-peligro btn-sm" onclick="editCompraItems.splice(${i},1); renderItemsModalEditarCompra();">✕</button></td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" style="text-align:center; opacity:0.6;">Sin ítems (al guardar se eliminará la compra).</td></tr>';
+  recalcularTotalModalCompra();
+}
+
+function recalcularTotalModalCompra() {
+  const sub = editCompraItems.reduce((a, it) => a + (it.esRegalo ? 0 : (Number(it.costoTotal) || 0)), 0);
+  const transp = Number(document.getElementById('ecTransporte')?.value) || 0;
+  const isv = Math.max(0, Number(document.getElementById('ecIsv')?.value) || 0);
+  document.getElementById('ecTotalTxt').textContent = 'L ' + (sub + transp + isv).toFixed(2);
+}
+
+function guardarEdicionCompraCompleta() {
+  const grupoId = document.getElementById('ecGrupoId').value;
+  const fecha = document.getElementById('ecFecha').value;
+  const hora = document.getElementById('ecHora').value;
+  const proveedor = document.getElementById('ecProveedor').value.trim() || 'General';
+  const transporte = Number(document.getElementById('ecTransporte').value) || 0;
+  const isv = Math.max(0, Number(document.getElementById('ecIsv').value) || 0);
   if (!fecha) { mostrarToast('Selecciona una fecha válida', 'warn'); return; }
 
-  actualizarSyncDot('syncing', 'Actualizando fecha...');
-  const fn = tipo === 'compra' ? 'actualizarFechaHoraCompra' : 'actualizarFechaHoraVenta';
-  if (typeof google.script.run[fn] === 'function') {
-    google.script.run
-      .withSuccessHandler(data => {
-        cerrarModalFechaHora();
-        aplicarDatos(data);
-        actualizarSyncDot('ok');
-        mostrarToast('✅ Fecha y hora actualizadas', 'ok');
-      })
-      .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
-      [fn](id, fecha, hora);
-  } else {
-    cerrarModalFechaHora();
-    mostrarToast('Función de actualización no disponible en api_supabase.js', 'warn');
-  }
+  actualizarSyncDot('syncing', 'Actualizando compra...');
+  google.script.run
+    .withSuccessHandler(data => {
+      cerrarModalEditarCompra();
+      aplicarDatos(data);
+      actualizarSyncDot('ok');
+      mostrarToast('✅ Compra actualizada', 'ok');
+    })
+    .withFailureHandler(err => {
+      actualizarSyncDot('error');
+      mostrarToast('Error: ' + err, 'err');
+    })
+    .actualizarCompraCompleta({
+      grupoId, fecha, hora, proveedor, transporte, isv,
+      itemsOriginales: editCompraOriginal,
+      itemsNuevos: editCompraItems
+    });
 }
 
-/* ==================== PÁGINA 5: PROVEEDORES Y COMPRAS ==================== */
+/* ==================== PÁGINA 5: PROVEEDORES, COMPRAS Y GASTOS ==================== */
 function actualizarBadgeCompraNav() {
   const badge = document.getElementById('badgeCompraNav');
   if (!badge) return;
@@ -599,12 +650,14 @@ function actualizarBadgeCompraNav() {
 
 function cambiarSubVistaProv(vista) {
   subVistaProv = vista;
-  document.getElementById('tabProvCompra').classList.toggle('activa', vista === 'compra');
-  document.getElementById('tabProvPedidos').classList.toggle('activa', vista === 'pedidos');
-  document.getElementById('tabProvLista').classList.toggle('activa', vista === 'lista');
+  document.getElementById('tabProvCompra')?.classList.toggle('activa', vista === 'compra');
+  document.getElementById('tabProvPedidos')?.classList.toggle('activa', vista === 'pedidos');
+  document.getElementById('tabProvLista')?.classList.toggle('activa', vista === 'lista');
+  document.getElementById('tabProvExtra')?.classList.toggle('activa', vista === 'extra');
   document.getElementById('subProvCompra').style.display = vista === 'compra' ? 'block' : 'none';
   document.getElementById('subProvPedidos').style.display = vista === 'pedidos' ? 'block' : 'none';
   document.getElementById('subProvLista').style.display = vista === 'lista' ? 'block' : 'none';
+  document.getElementById('subProvExtra').style.display = vista === 'extra' ? 'block' : 'none';
   renderSeccionProveedores();
 }
 
@@ -613,6 +666,7 @@ function renderSeccionProveedores() {
   renderAlertasStock();
   renderPedidosGenerales();
   renderGridProveedores();
+  renderGastosExtras();
   actualizarBadgeCompraNav();
 }
 
@@ -641,6 +695,9 @@ function alEscribirProdCompra() {
   const val = document.getElementById('busquedaProdCompra')?.value || '';
   document.getElementById('clearProdCompra')?.classList.toggle('visible', val.length > 0);
   productoSeleccionadoCompra = null;
+  costoEditadoManualCompra = false;
+  const info = document.getElementById('infoUltimoCostoCompra');
+  if (info) info.textContent = '';
   filtrarSugerenciasCompra();
 }
 
@@ -650,7 +707,10 @@ function limpiarProdCompra() {
   inp.value = '';
   document.getElementById('clearProdCompra')?.classList.remove('visible');
   document.getElementById('sugerenciasCompra')?.classList.remove('visible');
+  const info = document.getElementById('infoUltimoCostoCompra');
+  if (info) info.textContent = '';
   productoSeleccionadoCompra = null;
+  costoEditadoManualCompra = false;
   inp.focus();
 }
 
@@ -674,7 +734,7 @@ function filtrarSugerenciasCompra() {
     <div class="resultado-item" onclick="seleccionarProdCompra(${p.fila})">
       <div>
         <div class="resultado-nombre">${escHtml(p.nombre)}</div>
-        <div class="resultado-meta">${escHtml(p.categoria)} · Stock actual: ${p.cantidad}</div>
+        <div class="resultado-meta">${escHtml(p.categoria)} · Stock actual: ${p.cantidad}${p.ultimoCosto ? ` · Últ. costo: L ${Number(p.ultimoCosto).toFixed(2)}` : ''}</div>
       </div>
       <div class="resultado-precio">Venta: ${fmtL(p.precio)}</div>
     </div>
@@ -686,13 +746,47 @@ function seleccionarProdCompra(filaId) {
   const p = (DATOS.productos || []).find(it => it.fila === filaId);
   if (!p) return;
   productoSeleccionadoCompra = p;
+  costoEditadoManualCompra = false;
   document.getElementById('busquedaProdCompra').value = p.nombre;
   document.getElementById('sugerenciasCompra')?.classList.remove('visible');
+
+  const cant = Math.max(1, Number(document.getElementById('cantCompra')?.value) || 1);
+  const esRegalo = Boolean(document.getElementById('esRegaloCompra')?.checked);
+  const inpCosto = document.getElementById('costoTotalCompra');
+  const info = document.getElementById('infoUltimoCostoCompra');
+
+  if (p.ultimoCosto && Number(p.ultimoCosto) > 0) {
+    if (!esRegalo && inpCosto) {
+      inpCosto.value = (Number(p.ultimoCosto) * cant).toFixed(2);
+    }
+    if (info) {
+      info.innerHTML = `💡 Último: <strong>L ${Number(p.ultimoCosto).toFixed(2)} c/u</strong> · ${escHtml(p.ultimoProveedor || 'General')}`;
+    }
+  } else if (info) {
+    info.textContent = 'Sin costo previo registrado.';
+  }
+
   const cantInp = document.getElementById('cantCompra');
   if (cantInp) {
     cantInp.focus();
     cantInp.select();
   }
+}
+
+function alCambiarCantidadCompra() {
+  if (!productoSeleccionadoCompra || costoEditadoManualCompra) return;
+  const esRegalo = Boolean(document.getElementById('esRegaloCompra')?.checked);
+  if (esRegalo) return;
+  const uCosto = Number(productoSeleccionadoCompra.ultimoCosto) || 0;
+  if (uCosto > 0) {
+    const cant = Math.max(1, Number(document.getElementById('cantCompra')?.value) || 1);
+    const inpCosto = document.getElementById('costoTotalCompra');
+    if (inpCosto) inpCosto.value = (uCosto * cant).toFixed(2);
+  }
+}
+
+function alEditarCostoManualCompra() {
+  costoEditadoManualCompra = true;
 }
 
 function teclaEnBuscadorCompra(e) {
@@ -742,7 +836,13 @@ function alToggleRegaloCompra() {
     inpCosto.disabled = true;
   } else {
     inpCosto.disabled = false;
-    inpCosto.value = '';
+    costoEditadoManualCompra = false;
+    if (productoSeleccionadoCompra && productoSeleccionadoCompra.ultimoCosto) {
+      const cant = Math.max(1, Number(document.getElementById('cantCompra')?.value) || 1);
+      inpCosto.value = (Number(productoSeleccionadoCompra.ultimoCosto) * cant).toFixed(2);
+    } else {
+      inpCosto.value = '';
+    }
     inpCosto.focus();
   }
 }
@@ -854,9 +954,6 @@ function guardarCompraDetallada() {
       if (chkIsv) chkIsv.checked = false;
       if (document.getElementById('fechaCompraCustom')) document.getElementById('fechaCompraCustom').value = '';
       if (document.getElementById('horaCompraCustom')) document.getElementById('horaCompraCustom').value = '';
-      document.getElementById('cuerpoAcordeonFechaCompra')?.classList.remove('abierto');
-      const ifc = document.getElementById('icoAcordeonFechaCompra');
-      if (ifc) ifc.textContent = '▾';
       renderCarritoCompra();
       aplicarDatos(data);
       actualizarSyncDot('ok');
@@ -864,6 +961,68 @@ function guardarCompraDetallada() {
     })
     .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
     .registrarCompraDetallada(prov, carritoCompra, sumar, trans, fechaCustom, horaCustom, isvMonto);
+}
+
+/* ==================== GASTOS / EXTRAS (SUB-PESTAÑA 4) ==================== */
+function guardarGastoUI() {
+  const concepto = document.getElementById('gastoConcepto')?.value.trim() || '';
+  const categoria = document.getElementById('gastoCategoria')?.value || 'Operativo';
+  const monto = Number(document.getElementById('gastoMonto')?.value) || 0;
+  const fecha = document.getElementById('gastoFechaCustom')?.value || null;
+  const hora = document.getElementById('gastoHoraCustom')?.value || null;
+
+  if (!concepto) { mostrarToast('Escribe el concepto del gasto', 'warn'); return; }
+  if (monto <= 0) { mostrarToast('Ingresa un monto mayor a 0', 'warn'); return; }
+
+  actualizarSyncDot('syncing', 'Guardando gasto...');
+  google.script.run
+    .withSuccessHandler(data => {
+      document.getElementById('gastoConcepto').value = '';
+      document.getElementById('gastoMonto').value = '';
+      document.getElementById('gastoFechaCustom').value = '';
+      document.getElementById('gastoHoraCustom').value = '';
+      aplicarDatos(data);
+      actualizarSyncDot('ok');
+      mostrarToast('💸 Gasto registrado y descontado de Caja', 'ok');
+    })
+    .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
+    .registrarGasto(concepto, categoria, monto, fecha, hora);
+}
+
+function eliminarGastoUI(id) {
+  if (!confirm('¿Eliminar este gasto? Se volverá a sumar en tu cuadre de Caja.')) return;
+  actualizarSyncDot('syncing', 'Eliminando gasto...');
+  google.script.run
+    .withSuccessHandler(data => {
+      aplicarDatos(data);
+      actualizarSyncDot('ok');
+      mostrarToast('Gasto eliminado', 'warn');
+    })
+    .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
+    .eliminarGasto(id);
+}
+
+function renderGastosExtras() {
+  const tbody = document.getElementById('tablaGastosExtras');
+  const lbl = document.getElementById('totalGastosHoyLabel');
+  if (lbl) lbl.textContent = 'Hoy: ' + fmtLDec(DATOS.gastosHoy || 0);
+  if (!tbody) return;
+
+  const lista = DATOS.gastos || [];
+  if (!lista.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; opacity:0.6;">No hay gastos registrados.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = lista.slice(0, 60).map(g => `
+    <tr>
+      <td style="white-space:nowrap;">${escHtml(g.fechaLatam)}<br><small style="opacity:0.7;">${escHtml(g.hora || '')}</small></td>
+      <td><strong>${escHtml(g.concepto)}</strong></td>
+      <td>${escHtml(g.categoria)}</td>
+      <td style="color:var(--peligro); font-weight:700; white-space:nowrap;">-${fmtLDec(g.monto)}</td>
+      <td><button type="button" class="btn btn-peligro btn-sm" onclick="eliminarGastoUI(${g.fila})" title="Eliminar">✕</button></td>
+    </tr>
+  `).join('');
 }
 
 function toggleAcordeonAlertasStock() {
@@ -932,7 +1091,7 @@ function renderPedidosGenerales() {
   const provF = document.getElementById('filtroProvPedidos')?.value || '';
   if (provF) lista = lista.filter(c => normTxtLocal(c.proveedor) === normTxtLocal(provF));
 
-  const tot = lista.reduce((a, c) => a + (Number(c.costoTotal) || 0) + (Number(c.transporte) || 0), 0);
+  const tot = lista.reduce((a, c) => a + (Number(c.costoTotal) || 0) + (Number(c.transporte) || 0) + (Number(c.isv) || 0), 0);
   document.getElementById('totalPedidosFiltrados').textContent = 'L ' + tot.toFixed(2);
   document.getElementById('cantPedidosFiltrados').textContent = `${lista.length} compras`;
 
@@ -945,10 +1104,10 @@ function renderPedidosGenerales() {
     <tr>
       <td style="white-space:nowrap;">${escHtml(c.fechaLatam)}<br><small style="opacity:0.7;">${escHtml(c.hora || '')}</small></td>
       <td><strong>${escHtml(c.proveedor)}</strong></td>
-      <td>${c.cantidad}x ${escHtml(c.producto)}${c.transporte ? `<br><small style="opacity:0.7;">+ Flete/ISV L ${Number(c.transporte).toFixed(2)}</small>` : ''}</td>
-      <td style="color:var(--peligro); font-weight:700;">L ${((Number(c.costoTotal) || 0) + (Number(c.transporte) || 0)).toFixed(2)}</td>
+      <td>${c.cantidad}x ${escHtml(c.producto)}${c.transporte || c.isv ? `<br><small style="opacity:0.7;">${c.transporte ? `Flete L ${Number(c.transporte).toFixed(2)} ` : ''}${c.isv ? `ISV L ${Number(c.isv).toFixed(2)}` : ''}</small>` : ''}</td>
+      <td style="color:var(--peligro); font-weight:700;">L ${((Number(c.costoTotal) || 0) + (Number(c.transporte) || 0) + (Number(c.isv) || 0)).toFixed(2)}</td>
       <td style="white-space:nowrap;">
-        <button type="button" class="btn-edit-prod-card" title="Editar fecha" onclick="abrirModalEditarFechaHora('compra', '${c.fila}', '${escHtml(c.fechaIso)}', '${escHtml(c.hora || '')}')">✏️</button>
+        <button type="button" class="btn-edit-prod-card" title="Editar compra completa" onclick="abrirModalEditarCompra('${escHtml(c.grupoId).replace(/'/g, "\\'")}')">✏️</button>
         <button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${c.fila})">✕</button>
       </td>
     </tr>
@@ -1021,8 +1180,11 @@ function abrirDetalleProveedor(nombre) {
     <tr>
       <td>${escHtml(c.fechaLatam)} ${escHtml(c.hora || '')}</td>
       <td>${c.cantidad}x ${escHtml(c.producto)}</td>
-      <td style="font-weight:700; color:var(--peligro);">L ${((Number(c.costoTotal) || 0) + (Number(c.transporte) || 0)).toFixed(2)}</td>
-      <td><button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${c.fila})">✕</button></td>
+      <td style="font-weight:700; color:var(--peligro);">L ${((Number(c.costoTotal) || 0) + (Number(c.transporte) || 0) + (Number(c.isv) || 0)).toFixed(2)}</td>
+      <td style="white-space:nowrap;">
+        <button type="button" class="btn-edit-prod-card" onclick="abrirModalEditarCompra('${escHtml(c.grupoId).replace(/'/g, "\\'")}')">✏️</button>
+        <button type="button" class="btn btn-peligro btn-sm" onclick="eliminarCompraCaja(${c.fila})">✕</button>
+      </td>
     </tr>
   `).join('') : '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin compras registradas con este proveedor.</td></tr>';
 
@@ -1105,7 +1267,7 @@ function renderEstadisticas() {
     mc.uds += cant; mc.venta += sub;
   });
 
-  const comprasTot = cFilt.reduce((a, c) => a + (Number(c.costoTotal) || 0) + (Number(c.transporte) || 0), 0);
+  const comprasTot = cFilt.reduce((a, c) => a + (Number(c.costoTotal) || 0) + (Number(c.transporte) || 0) + (Number(c.isv) || 0), 0);
   const ganancia = ventasTot - costoMerc;
   const margen = ventasTot > 0 ? Math.round((ganancia / ventasTot) * 100) : 0;
 

@@ -1432,11 +1432,11 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
 }
 
 /* ==========================================================================
-   12. PROVEEDORES (PC Y MÓVIL ALINEADOS)
+   12. PROVEEDORES (PC Y MÓVIL ALINEADOS - 4 PESTAÑAS)
    ========================================================================== */
 .prov-tabs-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 .prov-tabs-grid .pestana {
@@ -1535,6 +1535,10 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
 .prov-col-hora { flex: 0 0 130px; max-width: 130px; }
 
 @media (max-width: 700px) {
+  .prov-tabs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .prov-top-row { flex-wrap: nowrap; gap: 8px; }
   .prov-col-prov { flex: 1 1 auto; min-width: 0; }
   .prov-col-stock { flex: 0 0 auto; }
@@ -1552,6 +1556,7 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
   .prov-col-fecha { flex: 1 1 140px; max-width: none; }
   .prov-col-hora { flex: 0 0 120px; max-width: 120px; }
 }
+
 /* ===== FILA DE NUEVA VENTA: 2 LÍNEAS CON TAMAÑO NORMAL (MÓVIL) ===== */
 @media (max-width: 768px) {
   #p1 .card > .row {

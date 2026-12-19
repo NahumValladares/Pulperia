@@ -1,51 +1,54 @@
 /* ==========================================================================
-   ESTADO GLOBAL, NAVEGACIÓN, VENTAS, CAJA, BANCOS Y FIADOS
+   CORE, VENTAS, HISTORIAL, CAJA, BANCOS Y FIADOS
    ========================================================================== */
-const URL_RESPALDO_DRIVE = 'https://script.google.com/macros/s/AKfycbzSnCd2ZnWY4PG1yaLaMuUYUWvA5ViN5dk0HoQ4PSx_lTf34R9-XRqfHMgfk-3ldSgI/exec';
-
-let DATOS = {
-  hoyIso: '', hoyLatam: '', productos: [], billetes: [], billetesIniciales: [], cajaInicial: 0,
-  compras: [], totalCompras: 0, comprasHoy: 0,
-  ventasHoy: 0, ventasEfectivoHoy: 0, ventasBancoHoy: 0, ventasFiadoHoy: 0, retirosBancoHoy: 0,
-  historialHoy: [], todasLasVentas: [],
-  bancos: { bac: { saldo: 0, movimientos: [] }, atlantida: { saldo: 0, movimientos: [] } },
-  fiados: [], saldoFiadosPendiente: 0, fiadosCobradosHoy: 0,
-  proveedores: [], buscados: []
-};
-
+let DATOS = {};
 let carrito = [];
 let productoSeleccionadoVenta = null;
+let indiceSugerencia = -1;
 let metodoPagoActivo = 'Efectivo';
 let modoHistorial = 'dia';
-let indiceSugerencia = -1;
-let sincronizacionEnCurso = false;
 let paginaActual = 'p1';
 let filaEditandoProd = null;
+let sincronizacionEnCurso = false;
+
 let cajaTieneCambios = false;
 let timerBlurCaja = null;
 
-function escHtml(t) {
-  return String(t || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-}
+let editVentaOriginal = [];
+let editVentaItems = [];
 
+/* ==================== UTILIDADES ==================== */
 function normTxtLocal(t) {
-  return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  return String(t || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
 }
 
-function coincideBusqueda(texto, consulta) {
-  const tokens = normTxtLocal(consulta).split(/\s+/).filter(Boolean);
-  if (!tokens.length) return true;
-  const target = normTxtLocal(texto);
-  return tokens.every(tok => target.includes(tok));
+function escHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-function fmtL(n) {
-  return 'L ' + Math.round(Number(n) || 0).toLocaleString('en-US');
+function coincideBusqueda(textoBase, query) {
+  const qNorm = normTxtLocal(query);
+  if (!qNorm) return true;
+  const baseNorm = normTxtLocal(textoBase);
+  return qNorm.split(/\s+/).every(tok => baseNorm.includes(tok));
 }
 
-function fmtLDec(n) {
-  const val = Number(n) || 0;
-  return 'L ' + val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function fmtL(num) {
+  const n = Math.round(Number(num) || 0);
+  return 'L ' + n.toLocaleString('es-HN');
+}
+
+function fmtLDec(num) {
+  const n = Number(num) || 0;
+  return 'L ' + n.toLocaleString('es-HN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function hayEdicionActivaUsuario() {
@@ -103,6 +106,7 @@ function crearRespaldoDrive() {
     productos: DATOS.productos,
     ventas: DATOS.todasLasVentas,
     compras: DATOS.compras,
+    gastos: DATOS.gastos,
     fiados: DATOS.fiados,
     bancos: DATOS.bancos,
     proveedores: DATOS.proveedores,
@@ -635,6 +639,106 @@ function guardarVenta() {
     .registrarVenta(carrito, metodoPagoActivo, cliente, fechaCustom, horaCustom);
 }
 
+/* ==================== MODAL EDITAR VENTA COMPLETA ==================== */
+function abrirModalEditarVenta(idVenta) {
+  const venta = (DATOS.todasLasVentas || []).find(v => String(v.fila) === String(idVenta));
+  if (!venta) return;
+  const grupo = (DATOS.todasLasVentas || []).filter(v => v.grupoId === venta.grupoId);
+  editVentaOriginal = grupo.map(x => ({ ...x }));
+  editVentaItems = grupo.map(x => ({
+    fila: x.fila,
+    producto: x.producto,
+    categoria: x.categoria || 'General',
+    cantidad: Number(x.cantidad) || 1,
+    precio: Math.round(Number(x.precio) || 0)
+  }));
+
+  document.getElementById('evId').value = venta.fila;
+  document.getElementById('evGrupoId').value = venta.grupoId;
+  document.getElementById('evFecha').value = String(venta.fechaIso || '').slice(0, 10);
+  document.getElementById('evHora').value = String(venta.hora || '').slice(0, 5);
+  document.getElementById('evMetodo').value = venta.metodo || 'Efectivo';
+
+  const wrapCli = document.getElementById('evWrapCliente');
+  const inpCli = document.getElementById('evCliente');
+  if (venta.metodo === 'Fiado') {
+    wrapCli.style.display = 'flex';
+    const fiadoMatch = (DATOS.fiados || []).find(f => f.grupoId === venta.grupoId);
+    inpCli.value = fiadoMatch ? fiadoMatch.cliente : '';
+  } else {
+    wrapCli.style.display = 'none';
+    inpCli.value = '';
+  }
+
+  renderItemsModalEditarVenta();
+  document.getElementById('modalEditarVenta')?.classList.add('abierto');
+}
+
+function cerrarModalEditarVenta() {
+  document.getElementById('modalEditarVenta')?.classList.remove('abierto');
+}
+
+function renderItemsModalEditarVenta() {
+  const tbody = document.getElementById('evItemsBody');
+  if (!tbody) return;
+  let total = 0;
+  tbody.innerHTML = editVentaItems.map((it, i) => {
+    const sub = Math.round((Number(it.cantidad) || 0) * (Number(it.precio) || 0));
+    total += sub;
+    return `<tr>
+      <td><strong>${escHtml(it.producto)}</strong></td>
+      <td><input type="number" inputmode="numeric" min="1" value="${it.cantidad}" oninput="editVentaItems[${i}].cantidad=Math.max(1,Number(this.value)||1); recalcularTotalModalVenta();" style="height:36px;"></td>
+      <td><input type="number" inputmode="numeric" min="0" value="${it.precio}" oninput="editVentaItems[${i}].precio=Math.max(0,Number(this.value)||0); recalcularTotalModalVenta();" style="height:36px;"></td>
+      <td id="ev_sub_${i}" style="font-weight:700;">${fmtL(sub)}</td>
+      <td><button type="button" class="btn btn-peligro btn-sm" onclick="editVentaItems.splice(${i},1); renderItemsModalEditarVenta();">✕</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" style="text-align:center; opacity:0.6;">Sin ítems (al guardar se eliminará la venta).</td></tr>';
+  document.getElementById('evTotalTxt').textContent = fmtL(total);
+}
+
+function recalcularTotalModalVenta() {
+  let total = 0;
+  editVentaItems.forEach((it, i) => {
+    const sub = Math.round((Number(it.cantidad) || 0) * (Number(it.precio) || 0));
+    total += sub;
+    const td = document.getElementById(`ev_sub_${i}`);
+    if (td) td.textContent = fmtL(sub);
+  });
+  document.getElementById('evTotalTxt').textContent = fmtL(total);
+}
+
+function guardarEdicionVentaCompleta() {
+  const fecha = document.getElementById('evFecha').value;
+  const hora = document.getElementById('evHora').value;
+  const metodo = document.getElementById('evMetodo').value;
+  const cliente = document.getElementById('evCliente').value.trim();
+  const grupoId = document.getElementById('evGrupoId').value;
+
+  if (!fecha) { mostrarToast('Selecciona una fecha válida', 'warn'); return; }
+  if (metodo === 'Fiado' && editVentaItems.length > 0 && !cliente) {
+    mostrarToast('Escribe el nombre del cliente para el Fiado', 'warn');
+    return;
+  }
+
+  actualizarSyncDot('syncing', 'Actualizando venta...');
+  google.script.run
+    .withSuccessHandler(data => {
+      cerrarModalEditarVenta();
+      aplicarDatos(data);
+      actualizarSyncDot('ok');
+      mostrarToast('✅ Venta actualizada', 'ok');
+    })
+    .withFailureHandler(err => {
+      actualizarSyncDot('error');
+      mostrarToast('Error: ' + err, 'err');
+    })
+    .actualizarVentaCompleta({
+      grupoId, fecha, hora, metodo, cliente,
+      itemsOriginales: editVentaOriginal,
+      itemsNuevos: editVentaItems
+    });
+}
+
 /* ==================== HISTORIAL DE HOY Y AGRUPACIÓN ==================== */
 function badgeMetodoHtml(metodo) {
   const m = String(metodo || 'Efectivo');
@@ -681,6 +785,7 @@ function renderVentasHoy() {
     const resumen = esGrupo ? `${g.items.length} productos` : g.items[0].producto;
     const cantTot = g.items.reduce((a, it) => a + it.cantidad, 0);
     const filasJson = JSON.stringify(g.items.map(it => it.fila));
+    const primerId = g.items[0].fila;
     return `
       <tr style="cursor:pointer;" onclick="toggleDetalleGrupo('${detId}')">
         <td>${escHtml(g.hora)}</td>
@@ -688,9 +793,10 @@ function renderVentasHoy() {
         <td>${cantTot}</td>
         <td>${badgeMetodoHtml(g.metodo)}</td>
         <td><strong>${fmtL(g.total)}</strong></td>
-        <td onclick="event.stopPropagation()">
+        <td onclick="event.stopPropagation()" style="white-space:nowrap;">
+          <button type="button" class="btn-edit-prod-card" title="Editar venta" onclick="abrirModalEditarVenta(${primerId})">✏️</button>
           ${esGrupo
-            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">Detalle ▾</button>`
+            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">▾</button>`
             : `<button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})' title="Eliminar">✕</button>`}
         </td>
       </tr>
@@ -699,7 +805,10 @@ function renderVentasHoy() {
           <div class="detalle-hist-box">
             <div class="detalle-hist-titulo">
               <span>Detalle de la venta (${escHtml(g.hora)})</span>
-              ${esGrupo ? `<button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})'>✕ Eliminar grupo</button>` : ''}
+              <span style="display:flex; gap:6px;">
+                <button type="button" class="btn-edit-prod-card" onclick="abrirModalEditarVenta(${primerId})">✏️ Editar</button>
+                ${esGrupo ? `<button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})'>✕ Eliminar grupo</button>` : ''}
+              </span>
             </div>
             ${g.items.map(it => `<div class="detalle-hist-item">
               <span>${it.cantidad}x ${escHtml(it.producto)} (${fmtL(it.precio)})</span>
@@ -927,9 +1036,10 @@ function renderCajaYBancos() {
           <br><small style="opacity:0.8;">${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}${extrasTxt} ▾</small>
         </td>
         <td style="color:var(--peligro); font-weight:700; white-space:nowrap;">-${fmtLDec(totalGrupo)}</td>
-        <td onclick="event.stopPropagation()">
+        <td onclick="event.stopPropagation()" style="white-space:nowrap;">
+          <button type="button" class="btn-edit-prod-card" title="Editar compra" onclick="abrirModalEditarCompra('${escHtml(g.grupoId).replace(/'/g, "\\'")}')">✏️</button>
           ${esGrupo
-            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">Detalle ▾</button>`
+            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">▾</button>`
             : `<button type="button" class="btn btn-peligro btn-sm" onclick='eliminarGrupoComprasCaja(${filasJson})' title="Eliminar">✕</button>`}
         </td>
       </tr>
@@ -984,8 +1094,9 @@ function recalcularCajaEnVivo() {
   const fiadosCob = Number(DATOS.fiadosCobradosHoy) || 0;
   const retBanco = Number(DATOS.retirosBancoHoy) || 0;
   const compHoy = Number(DATOS.comprasHoy) || 0;
+  const gastosHoy = Number(DATOS.gastosHoy) || 0;
 
-  const movNetos = efHoy + fiadosCob + retBanco - compHoy;
+  const movNetos = efHoy + fiadosCob + retBanco - compHoy - gastosHoy;
   const esperado = totIni + movNetos;
   const diff = totAct - esperado;
 
@@ -995,7 +1106,7 @@ function recalcularCajaEnVivo() {
 
   const desgloseEl = document.getElementById('cuadreDesgloseTxt');
   if (desgloseEl) {
-    desgloseEl.textContent = `Ef. +${fmtL(efHoy)} · Fiados +${fmtL(fiadosCob)} · Retiros +${fmtL(retBanco)} · Compras -${fmtLDec(compHoy)}`;
+    desgloseEl.textContent = `Ef. +${fmtL(efHoy)} · Fiados +${fmtL(fiadosCob)} · Retiros +${fmtL(retBanco)} · Compras -${fmtLDec(compHoy)} · Extras -${fmtLDec(gastosHoy)}`;
   }
 
   const msg = document.getElementById('mensajeCuadre');
@@ -1287,8 +1398,8 @@ function renderHistorialFiltrado() {
               </span>
               <span style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                 <strong>${fmtL(it.subtotal)}</strong>
-                <button type="button" class="btn-edit-prod-card" title="Editar fecha y hora"
-                  onclick="event.stopPropagation(); abrirModalEditarFechaHora('venta', '${it.fila}', '${escHtml(it.fechaIso)}', '${escHtml(it.hora)}')">✏️</button>
+                <button type="button" class="btn-edit-prod-card" title="Editar venta completa"
+                  onclick="event.stopPropagation(); abrirModalEditarVenta(${it.fila})">✏️</button>
                 <button type="button" class="btn btn-peligro btn-sm" onclick="borrarVentaIndividual(${it.fila})" title="Eliminar ítem">✕</button>
               </span>
             </div>`).join('')}
