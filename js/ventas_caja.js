@@ -55,6 +55,56 @@ function hayEdicionActivaUsuario() {
   return filaEditandoProd !== null || cajaTieneCambios || document.querySelectorAll('.prod-card.editando').length > 0;
 }
 
+/* ==================== BADGE PROVEEDORES QUE VISITAN HOY ==================== */
+function actualizarBadgeProveedoresHoy() {
+  const badge = document.getElementById('badgeProvHoyNav');
+  if (!badge) return;
+
+  const provs = DATOS.proveedores || [];
+  if (!provs.length) {
+    badge.classList.remove('visible');
+    badge.textContent = '0';
+    return;
+  }
+
+  // Obtener el día actual en Honduras
+  const diaStr = new Intl.DateTimeFormat('es-HN', {
+    timeZone: 'America/Tegucigalpa',
+    weekday: 'long'
+  }).format(new Date());
+  const diaNorm = normTxtLocal(diaStr);
+
+  // Palabras / abreviaturas válidas por día
+  const mapaPatrones = {
+    domingo: ['domingo', 'dom', 'do'],
+    lunes: ['lunes', 'lun', 'lu'],
+    martes: ['martes', 'mar', 'ma'],
+    miercoles: ['miercoles', 'mier', 'mie', 'mi'],
+    jueves: ['jueves', 'jue', 'ju'],
+    viernes: ['viernes', 'vie', 'vi'],
+    sabado: ['sabado', 'sab', 'sa']
+  };
+
+  const patronesHoy = mapaPatrones[diaNorm] || [diaNorm];
+  let count = 0;
+
+  provs.forEach(p => {
+    const diasTxt = normTxtLocal(p.dias || '');
+    if (!diasTxt) return;
+    if (diasTxt.includes('diario') || diasTxt.includes('todos')) {
+      count++;
+      return;
+    }
+    const tokens = diasTxt.split(/[\s,;/\-y]+/).filter(Boolean);
+    const coincide = tokens.some(tok => patronesHoy.includes(tok));
+    if (coincide) count++;
+  });
+
+  badge.textContent = String(count);
+  badge.classList.toggle('visible', count > 0);
+  badge.title = `${count} ${count === 1 ? 'proveedor visita' : 'proveedores visitan'} hoy (${diaStr})`;
+}
+
 /* ==================== TOAST, LOGIN, TEMA, RESPALDO Y MENÚ ==================== */
 function mostrarToast(msg, tipo = 'ok') {
   const cont = document.getElementById('toastContainer');
@@ -231,6 +281,7 @@ function aplicarDatos(data) {
   document.getElementById('resumenBancosHoy').textContent = fmtL(data.ventasBancoHoy);
   document.getElementById('resumenFiadoHoy').textContent = fmtL(data.ventasFiadoHoy);
 
+  actualizarBadgeProveedoresHoy();
   renderVentasHoy();
   if (!cajaTieneCambios) renderCajaYBancos();
   if (paginaActual === 'p3' && typeof renderCategoriasCatalogo === 'function') renderCategoriasCatalogo();
@@ -674,6 +725,19 @@ function abrirModalEditarVenta(idVenta) {
   document.getElementById('modalEditarVenta')?.classList.add('abierto');
 }
 
+function abrirModalEditarFiado(grupoId) {
+  if (!grupoId) {
+    mostrarToast('Este fiado no tiene una venta vinculada para editar.', 'warn');
+    return;
+  }
+  const venta = (DATOS.todasLasVentas || []).find(v => String(v.grupoId) === String(grupoId));
+  if (!venta) {
+    mostrarToast('No se encontró la venta original de este fiado.', 'warn');
+    return;
+  }
+  abrirModalEditarVenta(venta.fila);
+}
+
 function cerrarModalEditarVenta() {
   document.getElementById('modalEditarVenta')?.classList.remove('abierto');
 }
@@ -796,7 +860,7 @@ function renderVentasHoy() {
         <td onclick="event.stopPropagation()" style="white-space:nowrap;">
           <button type="button" class="btn-edit-prod-card" title="Editar venta" onclick="abrirModalEditarVenta(${primerId})">✏️</button>
           ${esGrupo
-            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">▾</button>`
+            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">Detalle ▾</button>`
             : `<button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})' title="Eliminar">✕</button>`}
         </td>
       </tr>
@@ -935,18 +999,19 @@ function renderCajaYBancos() {
 
   document.getElementById('totalFiadosCajaCard').textContent = fmtL(DATOS.saldoFiadosPendiente);
   const tbFiados = document.getElementById('tablaFiadosPendientes');
-  const pendientes = (DATOS.fiados || []).filter(f => f.estado === 'Pendiente');
+  const pendientes = (DATOS.fiados || []).filter(f => String(f.estado || '').trim().toLowerCase() === 'pendiente');
   if (!pendientes.length) {
     tbFiados.innerHTML = '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin fiados pendientes.</td></tr>';
   } else {
     const mapaClientes = new Map();
     pendientes.forEach(f => {
-      const clave = normTxtLocal(f.cliente || 'Cliente');
+      const nomCliente = String(f.cliente || 'Cliente').trim() || 'Cliente';
+      const clave = normTxtLocal(nomCliente);
       if (!mapaClientes.has(clave)) {
-        mapaClientes.set(clave, { cliente: f.cliente || 'Cliente', total: 0, items: [] });
+        mapaClientes.set(clave, { cliente: nomCliente, total: 0, items: [] });
       }
       const g = mapaClientes.get(clave);
-      g.total += f.monto;
+      g.total += Number(f.monto) || 0;
       g.items.push(f);
     });
 
@@ -956,7 +1021,7 @@ function renderCajaYBancos() {
       return `
         <tr style="cursor:pointer;" onclick="toggleDetalleGrupo('${detId}')">
           <td><strong>${escHtml(g.cliente)}</strong></td>
-          <td style="font-size:0.84rem; opacity:0.85;">${g.items.length} ${g.items.length === 1 ? 'cuenta' : 'cuentas'} ▾</td>
+          <td style="font-size:0.84rem; opacity:0.85;">${g.items.length} ${g.items.length === 1 ? 'cuenta' : 'cuentas'} · <span style="color:var(--primario); font-weight:700;">Detalle ▾</span></td>
           <td><strong class="txt-fiado">${fmtL(g.total)}</strong></td>
           <td onclick="event.stopPropagation()">
             <button type="button" class="btn btn-exito btn-sm" onclick="cobrarFiadoClienteUI('${cliEsc}', ${g.total})">Cobrar</button>
@@ -966,13 +1031,17 @@ function renderCajaYBancos() {
           <td colspan="4">
             <div class="detalle-hist-box">
               <div class="detalle-hist-titulo"><span>Detalle de ${escHtml(g.cliente)}</span><span>Total: ${fmtL(g.total)}</span></div>
-              ${g.items.map(it => `<div class="detalle-hist-item">
-                <span><strong>${escHtml(it.fechaLatam)}</strong> · ${escHtml(it.detalle)}</span>
-                <span style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                  <strong>${fmtL(it.monto)}</strong>
-                  <button type="button" class="btn btn-exito btn-sm" onclick="cobrarFiadoUI(${it.fila}, ${it.monto})">✓</button>
-                </span>
-              </div>`).join('')}
+              ${g.items.map(it => {
+                const gIdEsc = escHtml(it.grupoId || '').replace(/'/g, "\\'");
+                return `<div class="detalle-hist-item">
+                  <span><strong>${escHtml(it.fechaLatam)}</strong> · ${escHtml(it.detalle)}</span>
+                  <span style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                    <strong>${fmtL(it.monto)}</strong>
+                    ${it.grupoId ? `<button type="button" class="btn-edit-prod-card" title="Editar venta fiada" onclick="event.stopPropagation(); abrirModalEditarFiado('${gIdEsc}')">✏️</button>` : ''}
+                    <button type="button" class="btn btn-exito btn-sm" onclick="cobrarFiadoUI(${it.fila}, ${it.monto})">✓</button>
+                  </span>
+                </div>`;
+              }).join('')}
             </div>
           </td>
         </tr>
@@ -992,6 +1061,7 @@ function renderCajaYBancos() {
     <td style="color:${m.tipo === 'Retiro' ? 'var(--peligro)' : 'var(--color-efectivo)'}; font-weight:700;">${m.tipo === 'Retiro' ? '-' : '+'}${fmtL(m.monto)}</td>
   </tr>`).join('') : '<tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin movimientos bancarios.</td></tr>';
 
+  // COMPRAS DEL DÍA
   const compHoy = (DATOS.compras || []).filter(c => c.fechaIso === DATOS.hoyIso);
   const gruposComp = new Map();
   compHoy.forEach(c => {
@@ -1033,13 +1103,13 @@ function renderCajaYBancos() {
       <tr style="cursor:pointer;" onclick="toggleDetalleGrupo('${detId}')">
         <td>
           <strong>${escHtml(g.proveedor)}</strong>
-          <br><small style="opacity:0.8;">${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}${extrasTxt} ▾</small>
+          <br><small style="opacity:0.8;">${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}${extrasTxt} · <span style="color:var(--primario); font-weight:700;">Detalle ▾</span></small>
         </td>
         <td style="color:var(--peligro); font-weight:700; white-space:nowrap;">-${fmtLDec(totalGrupo)}</td>
         <td onclick="event.stopPropagation()" style="white-space:nowrap;">
           <button type="button" class="btn-edit-prod-card" title="Editar compra" onclick="abrirModalEditarCompra('${escHtml(g.grupoId).replace(/'/g, "\\'")}')">✏️</button>
           ${esGrupo
-            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">▾</button>`
+            ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">Detalle ▾</button>`
             : `<button type="button" class="btn btn-peligro btn-sm" onclick='eliminarGrupoComprasCaja(${filasJson})' title="Eliminar">✕</button>`}
         </td>
       </tr>
@@ -1068,6 +1138,28 @@ function renderCajaYBancos() {
       </tr>
     `;
   }).join('') : '<tr><td colspan="3" style="text-align:center; opacity:0.6;">Sin compras hoy.</td></tr>';
+
+  // GASTOS EXTRA DEL DÍA (DEBAJO DE COMPRAS)
+  const gastosHoyList = (DATOS.gastos || []).filter(g => g.fechaIso === DATOS.hoyIso);
+  const totalGastosHoyVal = gastosHoyList.reduce((acc, g) => acc + (Number(g.monto) || 0), 0);
+  const lblGastosCaja = document.getElementById('totalGastosHoyCajaLabel');
+  if (lblGastosCaja) lblGastosCaja.textContent = 'Hoy: ' + fmtLDec(totalGastosHoyVal);
+
+  const tbGastosCaja = document.getElementById('tablaGastosCaja');
+  if (tbGastosCaja) {
+    tbGastosCaja.innerHTML = gastosHoyList.length ? gastosHoyList.map(g => `
+      <tr>
+        <td>
+          <strong>${escHtml(g.concepto)}</strong>
+          <br><small style="opacity:0.75;">${escHtml(g.categoria)}${g.hora ? ' · ' + escHtml(g.hora) : ''}</small>
+        </td>
+        <td style="color:var(--peligro); font-weight:700; white-space:nowrap;">-${fmtLDec(g.monto)}</td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-peligro btn-sm" onclick="eliminarGastoUI(${g.fila})" title="Eliminar gasto">✕</button>
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="3" style="text-align:center; opacity:0.6;">Sin gastos extra hoy.</td></tr>';
+  }
 }
 
 function recalcularCajaEnVivo() {
@@ -1423,6 +1515,9 @@ document.addEventListener('click', e => {
   }
   if (!e.target.closest('#sugerenciasCompra') && !e.target.closest('#busquedaProdCompra')) {
     document.getElementById('sugerenciasCompra')?.classList.remove('visible');
+  }
+  if (!e.target.closest('#sugerenciasMerma') && !e.target.closest('#busquedaProdMerma')) {
+    document.getElementById('sugerenciasMerma')?.classList.remove('visible');
   }
 });
 

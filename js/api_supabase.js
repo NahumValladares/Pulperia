@@ -237,6 +237,7 @@ async function sbObtenerDatosIniciales() {
     grupoId: f.grupo_id || '',
     fechaIso: String(f.fecha || '').slice(0, 10),
     fechaLatam: isoALatam(f.fecha),
+    hora: f.hora || '',
     cliente: f.cliente || '',
     detalle: f.detalle || '',
     monto: Number(f.monto) || 0,
@@ -345,7 +346,6 @@ async function sbRegistrarVenta(carrito, metodoPago, clienteFiado, fechaCustom, 
   const { error: errV } = await sb.from('ventas').insert(filasVenta);
   if (errV) throw errV;
 
-  // Descontar stock en columna 'stock'
   for (const it of carrito) {
     if (!it.fila) continue;
     const { data: p } = await sb.from('productos').select('stock').eq('id', it.fila).single();
@@ -368,14 +368,16 @@ async function sbRegistrarVenta(carrito, metodoPago, clienteFiado, fechaCustom, 
       monto: total
     });
   } else if (metodoPago === 'Fiado') {
-    await sb.from('fiados').insert({
+    const { error: errF } = await sb.from('fiados').insert({
       grupo_id: grupoId,
       fecha,
-      cliente: clienteFiado || 'Cliente',
+      hora,
+      cliente: String(clienteFiado || '').trim() || 'Cliente',
       detalle,
       monto: total,
       estado: 'Pendiente'
     });
+    if (errF) throw new Error('No se pudo guardar en fiados: ' + errF.message);
   }
 
   return await sbObtenerDatosIniciales();
@@ -421,23 +423,15 @@ async function sbActualizarVentaCompleta({ grupoId, fecha, hora, metodo, cliente
   const { data: prods } = await sb.from('productos').select('id, stock, nombre');
   const mapProd = new Map((prods || []).map(p => [normTxt(p.nombre), p]));
 
-  // 1. Devolver stock original
   for (const orig of (itemsOriginales || [])) {
     const p = mapProd.get(normTxt(orig.producto));
-    if (p) {
-      p.stock = (Number(p.stock) || 0) + (Number(orig.cantidad) || 0);
-    }
+    if (p) p.stock = (Number(p.stock) || 0) + (Number(orig.cantidad) || 0);
   }
-
-  // 2. Descontar stock nuevo
   for (const n of (itemsNuevos || [])) {
     const p = mapProd.get(normTxt(n.producto));
-    if (p) {
-      p.stock = Math.max(0, (Number(p.stock) || 0) - (Number(n.cantidad) || 0));
-    }
+    if (p) p.stock = Math.max(0, (Number(p.stock) || 0) - (Number(n.cantidad) || 0));
   }
 
-  // Guardar stocks modificados
   const tocados = new Set([
     ...(itemsOriginales || []).map(x => normTxt(x.producto)),
     ...(itemsNuevos || []).map(x => normTxt(x.producto))
@@ -447,12 +441,10 @@ async function sbActualizarVentaCompleta({ grupoId, fecha, hora, metodo, cliente
     if (p) await sb.from('productos').update({ stock: p.stock }).eq('id', p.id);
   }
 
-  // 3. Borrar grupo anterior de ventas, bancos y fiados
   await sb.from('ventas').delete().eq('grupo_id', grupoId);
   await sb.from('bancos').delete().eq('grupo_id', grupoId);
   await sb.from('fiados').delete().eq('grupo_id', grupoId);
 
-  // 4. Insertar nuevos ítems si quedaron
   if (itemsNuevos && itemsNuevos.length > 0) {
     const filas = itemsNuevos.map(it => ({
       grupo_id: grupoId,
@@ -481,14 +473,17 @@ async function sbActualizarVentaCompleta({ grupoId, fecha, hora, metodo, cliente
         monto: total
       });
     } else if (metodo === 'Fiado') {
-      await sb.from('fiados').insert({
+      const { hora: horaActual } = obtenerFechaHoraHN();
+      const { error: errF } = await sb.from('fiados').insert({
         grupo_id: grupoId,
         fecha,
-        cliente: cliente || 'Cliente',
+        hora: hora || horaActual,
+        cliente: String(cliente || '').trim() || 'Cliente',
         detalle,
         monto: total,
         estado: 'Pendiente'
       });
+      if (errF) throw new Error('No se pudo actualizar en fiados: ' + errF.message);
     }
   }
 
@@ -544,6 +539,26 @@ async function sbEditarProductoCompleto(id, categoria, pestana, tabla, nombre, p
 async function sbEliminarProductoCatalogo(id) {
   const { error } = await sb.from('productos').delete().eq('id', id);
   if (error) throw error;
+  return await sbObtenerDatosIniciales();
+}
+
+/* ==================== AJUSTE DE MERMA (SOLO DESCUENTA STOCK) ==================== */
+async function sbRegistrarMerma(filaId, nombreProducto, cantidad, motivo) {
+  const cant = Math.max(1, Number(cantidad) || 1);
+  if (filaId) {
+    const { data: p, error: errP } = await sb.from('productos').select('stock').eq('id', filaId).single();
+    if (errP) throw errP;
+    const nuevoStk = Math.max(0, (Number(p?.stock) || 0) - cant);
+    const { error: errU } = await sb.from('productos').update({ stock: nuevoStk }).eq('id', filaId);
+    if (errU) throw errU;
+  } else {
+    const { data: prods } = await sb.from('productos').select('id, stock, nombre');
+    const match = (prods || []).find(p => normTxt(p.nombre) === normTxt(nombreProducto));
+    if (!match) throw new Error('Producto no encontrado en el catálogo.');
+    const nuevoStk = Math.max(0, (Number(match.stock) || 0) - cant);
+    const { error: errU } = await sb.from('productos').update({ stock: nuevoStk }).eq('id', match.id);
+    if (errU) throw errU;
+  }
   return await sbObtenerDatosIniciales();
 }
 
@@ -648,7 +663,7 @@ async function sbActualizarCompraCompleta({ grupoId, fecha, hora, proveedor, tra
   return await sbObtenerDatosIniciales();
 }
 
-/* ==================== GASTOS / EXTRAS ==================== */
+/* ==================== GASTOS / EXTRAS (INDIVIDUAL Y EN LOTE) ==================== */
 async function sbRegistrarGasto(concepto, categoria, monto, fechaCustom, horaCustom) {
   const { fechaIso: hoyIso, hora: horaActual } = obtenerFechaHoraHN();
   const { error } = await sb.from('gastos').insert({
@@ -658,6 +673,21 @@ async function sbRegistrarGasto(concepto, categoria, monto, fechaCustom, horaCus
     categoria: categoria || 'Operativo',
     monto: Number(monto) || 0
   });
+  if (error) throw error;
+  return await sbObtenerDatosIniciales();
+}
+
+async function sbRegistrarGastosLote(lista) {
+  if (!lista || !lista.length) return await sbObtenerDatosIniciales();
+  const { fechaIso: hoyIso, hora: horaActual } = obtenerFechaHoraHN();
+  const filas = lista.map(g => ({
+    fecha: g.fecha || hoyIso,
+    hora: g.hora || horaActual,
+    concepto: g.concepto,
+    categoria: g.categoria || 'Operativo',
+    monto: Number(g.monto) || 0
+  }));
+  const { error } = await sb.from('gastos').insert(filas);
   if (error) throw error;
   return await sbObtenerDatosIniciales();
 }
@@ -693,7 +723,7 @@ async function sbCerrarDiaYPrepararSiguiente(act) {
 }
 
 async function sbCobrarFiado(id, abono) {
-  const { fechaIso: hoyIso } = obtenerFechaHoraHN();
+  const { fechaIso: hoyIso, hora: horaActual } = obtenerFechaHoraHN();
   const { data: f } = await sb.from('fiados').select('*').eq('id', id).single();
   if (f) {
     const rest = (Number(f.monto) || 0) - abono;
@@ -703,6 +733,7 @@ async function sbCobrarFiado(id, abono) {
       await sb.from('fiados').update({ monto: rest }).eq('id', id);
       await sb.from('fiados').insert({
         fecha: hoyIso,
+        hora: horaActual,
         cliente: f.cliente,
         detalle: `Abono a: ${f.detalle}`,
         monto: abono,
@@ -715,7 +746,7 @@ async function sbCobrarFiado(id, abono) {
 }
 
 async function sbCobrarFiadoClienteGeneral(cliente, abono) {
-  const { fechaIso: hoyIso } = obtenerFechaHoraHN();
+  const { fechaIso: hoyIso, hora: horaActual } = obtenerFechaHoraHN();
   const { data: todos } = await sb.from('fiados').select('*').eq('estado', 'Pendiente').order('id', { ascending: true });
   const cuentas = (todos || []).filter(f => normTxt(f.cliente) === normTxt(cliente));
   let restante = abono;
@@ -730,6 +761,7 @@ async function sbCobrarFiadoClienteGeneral(cliente, abono) {
       await sb.from('fiados').update({ monto: m - restante }).eq('id', c.id);
       await sb.from('fiados').insert({
         fecha: hoyIso,
+        hora: horaActual,
         cliente: c.cliente,
         detalle: `Abono parcial a: ${c.detalle}`,
         monto: restante,
@@ -794,11 +826,13 @@ function crearRunner(okCb = null, errCb = null) {
     agregarProductoNuevo: (...a) => ejecutar(sbAgregarProductoNuevo, ...a),
     editarProductoCompleto: (...a) => ejecutar(sbEditarProductoCompleto, ...a),
     eliminarProductoCatalogo: (...a) => ejecutar(sbEliminarProductoCatalogo, ...a),
+    registrarMerma: (...a) => ejecutar(sbRegistrarMerma, ...a),
     registrarCompraDetallada: (...a) => ejecutar(sbRegistrarCompraDetallada, ...a),
     eliminarCompra: (...a) => ejecutar(sbEliminarCompra, ...a),
     eliminarGrupoCompras: (...a) => ejecutar(sbEliminarGrupoCompras, ...a),
     actualizarCompraCompleta: (...a) => ejecutar(sbActualizarCompraCompleta, ...a),
     registrarGasto: (...a) => ejecutar(sbRegistrarGasto, ...a),
+    registrarGastosLote: (...a) => ejecutar(sbRegistrarGastosLote, ...a),
     eliminarGasto: (...a) => ejecutar(sbEliminarGasto, ...a),
     guardarArqueoCaja: (...a) => ejecutar(sbGuardarArqueoCaja, ...a),
     cerrarDiaYPrepararSiguiente: (...a) => ejecutar(sbCerrarDiaYPrepararSiguiente, ...a),

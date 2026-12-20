@@ -1607,3 +1607,124 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
     width: 100% !important;
   }
 }
+
+/* ==================== BADGE PROVEEDORES DEL DÍA ==================== */
+.badge-nav-prov {
+  display: none;
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--primario);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.badge-nav-prov.visible {
+  display: inline-block;
+}
+
+/* ==================== LAYOUT GASTOS / EXTRAS ==================== */
+.gasto-row-top {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.gasto-row-meta {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.gasto-row-top .field,
+.gasto-row-meta .field {
+  margin: 0;
+  min-width: 0;
+}
+
+.gasto-col-btn {
+  height: 40px;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .gasto-row-top {
+    grid-template-columns: 1fr;
+  }
+
+  .gasto-row-meta {
+    grid-template-columns: 1fr 1.25fr 0.95fr;
+    gap: 8px;
+  }
+
+  .gasto-col-btn {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+/* ==========================================================================
+   PUNTITO VERDE DE PROVEEDORES QUE VISITAN HOY (VISIBLE SIEMPRE)
+   ========================================================================== */
+.badge-nav-prov {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #10b981;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  border: 2px solid #12151c;
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.45);
+  z-index: 3;
+}
+
+.badge-nav-prov.visible {
+  display: inline-flex;
+}
+
+/* Asegura que cuando la pestaña "Proveedores" esté activa, el puntito siga resaltando */
+.nav-btn.activa .badge-nav-prov,
+.nav-btn.active .badge-nav-prov {
+  background: #10b981;
+  color: #ffffff;
+  border-color: #12151c;
+}
+
+/* ==========================================================================
+   FORMULARIO AGREGAR / ACTUALIZAR PROVEEDOR (PC Y MÓVIL)
+   ========================================================================== */
+#cuerpoAcordeonNuevoProv .row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+
+@media (max-width: 768px) {
+  #cuerpoAcordeonNuevoProv .row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  #cuerpoAcordeonNuevoProv .row .btn {
+    width: 100%;
+    height: 44px;
+  }
+}

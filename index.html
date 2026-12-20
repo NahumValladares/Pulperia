@@ -17,6 +17,7 @@
   <!-- Librería oficial de Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
+<body>
 
 <!-- PANTALLA DE LOGIN (SEGURIDAD SUPABASE AUTH) -->
 <div id="loginOverlay" class="login-overlay">
@@ -104,6 +105,7 @@
     <span class="nav-ico">🚚</span>
     <span>Proveedores</span>
     <span id="badgeCompraNav" class="badge-nav-carrito">0</span>
+    <span id="badgeProvHoyNav" class="badge-nav-prov" title="Proveedores que visitan hoy">0</span>
   </button>
   <button class="nav-btn" id="btn_p4" onclick="cambiarPagina('p4')"><span class="nav-ico">📅</span><span>Historial</span></button>
   <button class="nav-btn" id="btn_p6" onclick="cambiarPagina('p6')"><span class="nav-ico">📊</span><span>Resumen</span></button>
@@ -260,7 +262,7 @@
     <div class="pestanas caja-subtabs-movil">
       <button type="button" class="pestana activa" id="tabCajaEfectivo" onclick="cambiarSubVistaCajaMovil('efectivo')">💵 Efectivo</button>
       <button type="button" class="pestana" id="tabCajaFiadosBancos" onclick="cambiarSubVistaCajaMovil('fiadosBancos')">📝 Fiados y Bancos</button>
-      <button type="button" class="pestana" id="tabCajaCompras" onclick="cambiarSubVistaCajaMovil('compras')">🧾 Compras</button>
+      <button type="button" class="pestana" id="tabCajaCompras" onclick="cambiarSubVistaCajaMovil('compras')">🧾 Compras / Gastos</button>
     </div>
 
     <div class="two-col">
@@ -378,16 +380,31 @@
           </div>
         </div>
 
-        <div class="card caja-sec-panel" id="cajaSecCompras">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-            <h2 style="margin:0;">🧾 Compras del Día</h2>
-            <span style="font-weight:700; color:var(--peligro);" id="totalComprasHoyLabel">Hoy: L 0</span>
+        <div class="caja-sec-panel" id="cajaSecCompras">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+              <h2 style="margin:0;">🧾 Compras del Día</h2>
+              <span style="font-weight:700; color:var(--peligro);" id="totalComprasHoyLabel">Hoy: L 0</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Compra / Proveedor</th><th>Total</th><th></th></tr></thead>
+                <tbody id="tablaComprasCaja"></tbody>
+              </table>
+            </div>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Compra / Proveedor</th><th>Total</th><th></th></tr></thead>
-              <tbody id="tablaComprasCaja"></tbody>
-            </table>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+              <h2 style="margin:0;">💸 Gastos Extra del Día</h2>
+              <span style="font-weight:700; color:var(--peligro);" id="totalGastosHoyCajaLabel">Hoy: L 0.00</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Concepto / Categoría</th><th>Total</th><th></th></tr></thead>
+                <tbody id="tablaGastosCaja"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -461,7 +478,7 @@
       <button type="button" class="pestana activa" id="tabProvCompra" onclick="cambiarSubVistaProv('compra')" title="Registrar Compra">🛒 Registrar</button>
       <button type="button" class="pestana" id="tabProvPedidos" onclick="cambiarSubVistaProv('pedidos')" title="Historial de Compras">📋 Historial</button>
       <button type="button" class="pestana" id="tabProvLista" onclick="cambiarSubVistaProv('lista')" title="Mis Proveedores">🚚 Proveedores</button>
-      <button type="button" class="pestana" id="tabProvExtra" onclick="cambiarSubVistaProv('extra')" title="Gastos / Extras">💸 Extra</button>
+      <button type="button" class="pestana" id="tabProvExtra" onclick="cambiarSubVistaProv('extra')" title="Gastos / Extras / Merma">💸 Extra</button>
     </div>
 
     <div id="subProvCompra">
@@ -615,23 +632,33 @@
       </div>
       <div class="card" id="detalleProveedorCard" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-          <div><h2 id="tituloProveedorDetalle" style="margin:0;">Proveedor</h2><span id="metaProveedorDetalle" style="font-size:0.85rem; opacity:0.78;"></span></div>
-          <button type="button" class="btn btn-sec btn-sm btn-cerrar-rojo" onclick="cerrarDetalleProveedor()">Cerrar ✕</button>
+          <div>
+            <h2 id="tituloProveedorDetalle" style="margin:0;">Proveedor</h2>
+            <span id="metaProveedorDetalle" style="font-size:0.85rem; opacity:0.78;"></span>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <label for="chkEntregaRealizada" class="prov-check-pill" style="cursor:pointer;">
+              <input type="checkbox" id="chkEntregaRealizada" onchange="toggleEntregaRealizadaUI()">
+              <span>✅ Entrega realizada</span>
+            </label>
+            <button type="button" class="btn btn-sec btn-sm btn-cerrar-rojo" onclick="cerrarDetalleProveedor()">Cerrar ✕</button>
+          </div>
         </div>
         <div class="table-wrap"><table><thead><tr><th>Fecha / Hora</th><th>Resumen</th><th>Total</th><th></th></tr></thead><tbody id="tablaComprasProveedor"></tbody></table></div>
       </div>
     </div>
 
-    <!-- SUB-PESTAÑA 4: EXTRA / GASTOS (SALIDAS DE EFECTIVO) -->
+    <!-- SUB-PESTAÑA 4: EXTRA / GASTOS Y MERMAS -->
     <div id="subProvExtra" style="display:none;">
       <div class="card">
         <h2>💸 Registrar Gasto / Salida Extra</h2>
-        <div class="row" style="margin-bottom:10px;">
-          <div class="field" style="flex:2; min-width:180px;">
+        <!-- FILA 1: Concepto + Categoría -->
+        <div class="gasto-row-top">
+          <div class="field gasto-col-concepto">
             <label for="gastoConcepto">Concepto</label>
             <input type="text" id="gastoConcepto" placeholder="Ej. Bolsas, hielo, luz, pasaje...">
           </div>
-          <div class="field" style="min-width:140px;">
+          <div class="field gasto-col-cat">
             <label for="gastoCategoria">Categoría</label>
             <select id="gastoCategoria">
               <option value="Operativo">Operativo</option>
@@ -641,21 +668,40 @@
               <option value="Otro">Otro</option>
             </select>
           </div>
-          <div class="field" style="max-width:130px;">
-            <label for="gastoMonto">Monto (L)</label>
-            <input type="number" inputmode="decimal" step="any" min="0" id="gastoMonto" placeholder="0.00">
-          </div>
         </div>
-        <div class="row" style="margin-bottom:10px;">
-          <div class="field" style="max-width:165px;">
+        <!-- FILA 2: Monto + Fecha + Hora juntos + botón Agregar -->
+        <div class="gasto-row-meta">
+          <div class="field gasto-col-monto">
+            <label for="gastoMonto">Monto (L)</label>
+            <input type="number" inputmode="decimal" step="any" min="0" id="gastoMonto" placeholder="0.00" onkeydown="if(event.key==='Enter') agregarGastoALista()">
+          </div>
+          <div class="field gasto-col-fecha">
             <label for="gastoFechaCustom">Fecha (opc.)</label>
             <input type="date" id="gastoFechaCustom">
           </div>
-          <div class="field" style="max-width:135px;">
+          <div class="field gasto-col-hora">
             <label for="gastoHoraCustom">Hora (opc.)</label>
             <input type="time" id="gastoHoraCustom">
           </div>
-          <button type="button" class="btn btn-exito" onclick="guardarGastoUI()">💾 Guardar Gasto</button>
+          <button type="button" class="btn btn-primario gasto-col-btn" onclick="agregarGastoALista()">+ Agregar</button>
+        </div>
+
+        <!-- LISTA TEMPORAL DE GASTOS A GUARDAR -->
+        <div class="table-wrap" style="margin-top:12px;">
+          <table>
+            <thead><tr><th>Concepto</th><th>Categoría</th><th>Monto</th><th></th></tr></thead>
+            <tbody id="tablaCarritoGastos">
+              <tr><td colspan="4" style="text-align:center; opacity:0.6;">Agrega uno o varios gastos para guardarlos juntos.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="total-bar">
+          <div>
+            <span style="font-size:0.85rem; opacity:0.75;">TOTAL DE ESTA LISTA</span>
+            <div class="total-amount" id="totalCarritoGastos" style="color:var(--peligro);">L 0.00</div>
+          </div>
+          <button type="button" class="btn btn-exito" onclick="guardarListaGastosUI()">💾 Guardar Gastos</button>
         </div>
       </div>
 
@@ -673,6 +719,37 @@
           </table>
         </div>
       </div>
+
+      <!-- AJUSTE DE MERMA (DESCUENTA STOCK SIN AFECTAR CAJA NI VENTAS) -->
+      <div class="card">
+        <h2>🥀 Ajuste de Merma (Sin afectar caja)</h2>
+        <p style="font-size:0.82rem; opacity:0.78; margin:-4px 0 10px;">Descuenta productos vencidos, dañados o de uso propio directamente del stock.</p>
+        <div class="row" style="margin-bottom:8px;">
+          <div class="field" style="flex:2; min-width:190px; position:relative;">
+            <label for="busquedaProdMerma">Producto</label>
+            <div class="input-clear-wrap">
+              <input type="text" id="busquedaProdMerma" placeholder="Buscar producto..." autocomplete="off"
+                     oninput="alEscribirProdMerma()" onfocus="filtrarSugerenciasMerma()">
+              <button type="button" id="clearProdMerma" class="btn-clear" onclick="limpiarProdMerma()" title="Limpiar">✕</button>
+            </div>
+            <div id="sugerenciasMerma" class="resultados-busqueda"></div>
+          </div>
+          <div class="field" style="max-width:95px;">
+            <label for="cantMerma">Cant.</label>
+            <input type="number" inputmode="numeric" id="cantMerma" value="1" min="1">
+          </div>
+          <div class="field" style="min-width:130px;">
+            <label for="motivoMerma">Motivo</label>
+            <select id="motivoMerma">
+              <option value="Vencido">Vencido</option>
+              <option value="Dañado">Dañado</option>
+              <option value="Uso propio">Uso propio</option>
+              <option value="Otro">Otro</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-peligro" onclick="guardarMermaUI()">Descontar Stock</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -688,13 +765,27 @@
       </div>
       <div class="kpi-strip-4">
         <div class="kpi-pill"><span>Ventas Totales</span><strong id="statVentasTot" style="color:var(--primario);">L 0</strong><small id="statCantVentas">0 transacciones</small></div>
-        <div class="kpi-pill"><span>Costo Mercadería</span><strong id="statCostoMerc">L 0</strong><small>Costo de lo vendido</small></div>
-        <div class="kpi-pill"><span>Ganancia Neta Est.</span><strong id="statGananciaNeta" style="color:var(--exito);">L 0</strong><small id="statMargenProm">Margen: 0%</small></div>
+        <div class="kpi-pill"><span>Costo Mercadería</span><strong id="statCostoMerc">L 0</strong><small id="statGastosTxt">Gastos extra: L 0</small></div>
+        <div class="kpi-pill"><span>Ganancia Neta Real</span><strong id="statGananciaNeta" style="color:var(--exito);">L 0</strong><small id="statMargenProm">Margen: 0%</small></div>
         <div class="kpi-pill"><span>Compras / Inversión</span><strong id="statComprasTot" style="color:var(--peligro);">L 0</strong><small id="statFlujoNeto">Flujo: L 0</small></div>
       </div>
       <div class="two-col">
         <div><h3 style="font-size:1rem; color:var(--primario); margin-bottom:8px;">🏆 Más Vendidos (Top 8)</h3><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Uds.</th><th>Venta</th><th>Ganancia</th></tr></thead><tbody id="tablaTopProductos"></tbody></table></div></div>
         <div><h3 style="font-size:1rem; color:var(--primario); margin-bottom:8px;">📂 Ventas por Categoría</h3><div class="table-wrap"><table><thead><tr><th>Categoría</th><th>Uds.</th><th>Total</th></tr></thead><tbody id="tablaVentasCategoria"></tbody></table></div></div>
+      </div>
+      <div class="acordeon-inv-cat" style="margin-top:16px;">
+        <div class="acordeon-inv-header" onclick="const c=document.getElementById('cuerpoSinMov'); const i=document.getElementById('icoSinMov'); const ab=c.classList.toggle('abierto'); if(i) i.textContent = ab ? '▴' : '▾';">
+          <span>🐢 Productos sin movimiento (Stock &gt; 0 y 0 ventas en 30 días)</span>
+          <span id="icoSinMov">▾</span>
+        </div>
+        <div id="cuerpoSinMov" class="acordeon-inv-body">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Producto</th><th>Categoría</th><th>Stock</th><th>Capital Estancado</th></tr></thead>
+              <tbody id="tablaSinMovimiento"><tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin productos estancados.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   </section>
