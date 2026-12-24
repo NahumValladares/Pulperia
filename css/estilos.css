@@ -71,7 +71,6 @@ body {
   min-height: 100vh;
   overflow-x: clip;
   touch-action: pan-y;
-  transition: background 0.25s ease, color 0.25s ease;
   font-size: 16px;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
@@ -1728,3 +1727,84 @@ body.oscuro .prod-card.resaltado-verde { background: #14532d !important; border:
     height: 44px;
   }
 }
+
+/* ==========================================================================
+   13. PANTALLA DE CARGA (SKELETON) Y AUTH PENDIENTE
+   ========================================================================== */
+body.auth-pendiente .barra,
+body.auth-pendiente .nav-tabs,
+body.auth-pendiente main.contenedor {
+  visibility: hidden;
+}
+
+.skeleton-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: var(--fondo, #f1f4f9);
+  padding: 16px;
+  display: none;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+html.oscuro .skeleton-overlay,
+body.oscuro .skeleton-overlay {
+  background: #12151c;
+}
+.skeleton-overlay.visible {
+  display: flex;
+}
+
+.sk-box {
+  border-radius: 10px;
+  background: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.16) 25%,
+    rgba(148, 163, 184, 0.32) 50%,
+    rgba(148, 163, 184, 0.16) 75%
+  );
+  background-size: 200% 100%;
+  animation: skShimmer 1.3s infinite linear;
+}
+html.oscuro .sk-box,
+body.oscuro .sk-box {
+  background: linear-gradient(
+    90deg,
+    #1c212b 25%,
+    #283040 50%,
+    #1c212b 75%
+  );
+  background-size: 200% 100%;
+}
+
+@keyframes skShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.sk-header { height: 48px; width: 100%; }
+.sk-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.sk-kpi { height: 68px; }
+.sk-card {
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: rgba(148, 163, 184, 0.06);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+html.oscuro .sk-card,
+body.oscuro .sk-card {
+  background: #1c212b;
+  border-color: rgba(255, 255, 255, 0.06);
+}
+.sk-line-lg { height: 22px; width: 42%; }
+.sk-line { height: 14px; width: 100%; }
+.sk-line-sm { height: 14px; width: 68%; }
+.sk-input { height: 42px; width: 100%; }

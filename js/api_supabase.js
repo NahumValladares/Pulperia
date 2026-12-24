@@ -4,6 +4,7 @@
 
 const DENOMINACIONES_CAJA = [500, 200, 100, 50, 20, 10, 5, 2, 1];
 let canalRealtime = null;
+window.ROL_USUARIO = localStorage.getItem('pulperia_rol') || 'usuario';
 
 function normTxt(t) {
   return String(t || '')
@@ -47,7 +48,26 @@ function isoALatam(iso) {
   return `${d}/${m}/${y}`;
 }
 
-/* ==================== AUTENTICACIÓN ==================== */
+/* ==================== AUTENTICACIÓN + ROLES ==================== */
+async function obtenerRolUsuarioActual(email, userObj = null) {
+  try {
+    const { data, error } = await sb
+      .from('usuarios_app')
+      .select('rol')
+      .eq('email', email)
+      .maybeSingle();
+    if (!error && data && data.rol) {
+      return String(data.rol).toLowerCase() === 'admin' ? 'admin' : 'usuario';
+    }
+  } catch (e) {
+    // Si la tabla usuarios_app no responde, usa metadata
+  }
+  const metaRol = String(
+    userObj?.app_metadata?.rol || userObj?.user_metadata?.rol || 'usuario'
+  ).toLowerCase();
+  return metaRol === 'admin' ? 'admin' : 'usuario';
+}
+
 async function iniciarSesionApp() {
   const userInp = document.getElementById('loginEmail')?.value.trim() || '';
   const passInp = document.getElementById('loginPassword')?.value || '';
@@ -59,15 +79,21 @@ async function iniciarSesionApp() {
     return;
   }
 
+  // Si no escribe @, agrega @gmail.com automáticamente
   const email = userInp.includes('@')
     ? userInp
-    : `${userInp}@pulperia.local`;
+    : `${userInp}@gmail.com`;
 
-  const { error } = await sb.auth.signInWithPassword({ email, password: passInp });
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: passInp });
   if (error) {
     if (errEl) errEl.textContent = 'Credenciales incorrectas.';
     return;
   }
+
+  const rol = await obtenerRolUsuarioActual(data?.user?.email || email, data?.user || null);
+  window.ROL_USUARIO = rol;
+  localStorage.setItem('pulperia_rol', rol);
+  if (typeof aplicarRolUI === 'function') aplicarRolUI(rol);
 
   document.getElementById('loginOverlay')?.classList.add('oculto');
   iniciarRealtimeSupabase();
@@ -76,6 +102,8 @@ async function iniciarSesionApp() {
 
 async function cerrarSesionApp() {
   await sb.auth.signOut();
+  localStorage.removeItem('pulperia_rol');
+  window.ROL_USUARIO = 'usuario';
   document.getElementById('loginOverlay')?.classList.remove('oculto');
 }
 
@@ -152,7 +180,8 @@ async function sbObtenerDatosIniciales() {
       precioVenta: Number(c.precio_venta) || 0,
       transporte: Number(c.transporte) || 0,
       isv: Number(c.isv) || 0,
-      sumoStock: c.sumo_stock !== false
+      sumoStock: c.sumo_stock !== false,
+      origenPago: c.origen_pago || 'caja'
     };
   });
 
@@ -169,7 +198,6 @@ async function sbObtenerDatosIniciales() {
     }
   });
 
-  // Usa la columna 'stock' de Supabase y la expone como 'cantidad' para el frontend
   const productos = (resProd.data || []).map(p => {
     const ult = mapUltimoCosto.get(normTxt(p.nombre));
     return {
@@ -228,8 +256,14 @@ async function sbObtenerDatosIniciales() {
     .filter(g => g.fechaIso === hoyIso)
     .reduce((acc, g) => acc + g.monto, 0);
 
+  // Solo las compras pagadas con dinero de la caja descuentan el efectivo de hoy
   const comprasHoy = compras
-    .filter(c => c.fechaIso === hoyIso)
+    .filter(c => c.fechaIso === hoyIso && (c.origenPago || 'caja') === 'caja')
+    .reduce((acc, c) => acc + c.costoTotal + c.transporte + c.isv, 0);
+
+  // Total acumulado que la pulpería te debe (dinero propio)
+  const totalMeDebo = compras
+    .filter(c => c.origenPago === 'propio')
     .reduce((acc, c) => acc + c.costoTotal + c.transporte + c.isv, 0);
 
   const fiados = (resFiados.data || []).map(f => ({
@@ -307,6 +341,7 @@ async function sbObtenerDatosIniciales() {
     ventasFiadoHoy,
     compras,
     comprasHoy,
+    totalMeDebo,
     gastos,
     gastosHoy,
     fiados,
@@ -326,6 +361,9 @@ async function sbObtenerDatosIniciales() {
 
 /* ==================== VENTAS ==================== */
 async function sbRegistrarVenta(carrito, metodoPago, clienteFiado, fechaCustom, horaCustom) {
+  if (window.ROL_USUARIO !== 'admin') {
+    throw new Error('Solo el administrador puede registrar ventas.');
+  }
   const { fechaIso: hoyIso, hora: horaActual } = obtenerFechaHoraHN();
   const fecha = fechaCustom || hoyIso;
   const hora = horaCustom || horaActual;
@@ -563,7 +601,7 @@ async function sbRegistrarMerma(filaId, nombreProducto, cantidad, motivo) {
 }
 
 /* ==================== COMPRAS ==================== */
-async function sbRegistrarCompraDetallada(proveedor, items, sumarStock, transporte, fechaCustom, horaCustom, isvTotal) {
+async function sbRegistrarCompraDetallada(proveedor, items, sumarStock, transporte, fechaCustom, horaCustom, isvTotal, origenPago = 'caja') {
   const { fechaIso: hoyIso, hora: horaActual } = obtenerFechaHoraHN();
   const fecha = fechaCustom || hoyIso;
   const hora = horaCustom || horaActual;
@@ -581,7 +619,8 @@ async function sbRegistrarCompraDetallada(proveedor, items, sumarStock, transpor
     precio_venta: Number(it.precioVenta) || 0,
     transporte: idx === 0 ? (Number(transporte) || 0) : 0,
     isv: idx === 0 ? (Number(isvTotal) || 0) : 0,
-    sumo_stock: Boolean(sumarStock)
+    sumo_stock: Boolean(sumarStock),
+    origen_pago: origenPago || 'caja'
   }));
 
   const { error } = await sb.from('compras').insert(filas);
@@ -611,7 +650,7 @@ async function sbEliminarGrupoCompras(ids) {
   return await sbObtenerDatosIniciales();
 }
 
-async function sbActualizarCompraCompleta({ grupoId, fecha, hora, proveedor, transporte, isv, itemsOriginales, itemsNuevos }) {
+async function sbActualizarCompraCompleta({ grupoId, fecha, hora, proveedor, transporte, isv, origenPago, itemsOriginales, itemsNuevos }) {
   const { data: prods } = await sb.from('productos').select('id, stock, nombre');
   const mapProd = new Map((prods || []).map(p => [normTxt(p.nombre), p]));
   const limpiarReg = s => normTxt(String(s || '').replace(/\(regalo\)/gi, ''));
@@ -653,7 +692,8 @@ async function sbActualizarCompraCompleta({ grupoId, fecha, hora, proveedor, tra
         precio_venta: Number(it.precioVenta) || 0,
         transporte: idx === 0 ? (Number(transporte) || 0) : 0,
         isv: idx === 0 ? (Number(isv) || 0) : 0,
-        sumo_stock: Boolean(it.sumoStock)
+        sumo_stock: Boolean(it.sumoStock),
+        origen_pago: origenPago || 'caja'
       };
     });
     const { error } = await sb.from('compras').insert(filas);

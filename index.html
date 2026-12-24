@@ -12,12 +12,42 @@
       document.documentElement.classList.add('oscuro');
     }
   </script>
+  <style>
+    /* Estilo crítico para evitar el chispazo blanco al recargar */
+    html, body { background: #f1f4f9; color: #1a202c; }
+    html.oscuro, html.oscuro body { background: #12151c !important; color: #eef1f7 !important; }
+    body.auth-pendiente .barra,
+    body.auth-pendiente .nav-tabs,
+    body.auth-pendiente main.contenedor { visibility: hidden; }
+  </style>
   <link rel="manifest" href="./manifest.json">
   <link rel="stylesheet" href="css/estilos.css">
   <!-- Librería oficial de Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body>
+<body class="auth-pendiente">
+
+<!-- ESQUELETO DE CARGA (SKELETON SCREEN) -->
+<div id="skeletonOverlay" class="skeleton-overlay">
+  <div class="sk-box sk-header"></div>
+  <div class="sk-kpis">
+    <div class="sk-box sk-kpi"></div>
+    <div class="sk-box sk-kpi"></div>
+    <div class="sk-box sk-kpi"></div>
+  </div>
+  <div class="sk-card">
+    <div class="sk-box sk-line-lg"></div>
+    <div class="sk-box sk-input"></div>
+    <div class="sk-box sk-line"></div>
+    <div class="sk-box sk-line-sm"></div>
+  </div>
+  <div class="sk-card">
+    <div class="sk-box sk-line-lg"></div>
+    <div class="sk-box sk-line"></div>
+    <div class="sk-box sk-line"></div>
+    <div class="sk-box sk-line-sm"></div>
+  </div>
+</div>
 
 <!-- PANTALLA DE LOGIN (SEGURIDAD SUPABASE AUTH) -->
 <div id="loginOverlay" class="login-overlay">
@@ -68,11 +98,11 @@
     <span class="ico">🔄</span>
     <div><span>Refrescar Datos</span><small>Sincronizar con Supabase</small></div>
   </button>
-  <button type="button" class="drawer-item" onclick="crearRespaldoDrive(); cerrarMenuLateral();">
+  <button type="button" class="drawer-item" data-solo-admin="true" onclick="crearRespaldoDrive(); cerrarMenuLateral();">
     <span class="ico">☁️</span>
     <div><span>Respaldo en Drive</span><small>Guardar copia en Inversiones Cáceres</small></div>
   </button>
-  <button type="button" class="drawer-item" onclick="exportarRespaldoJSON(); cerrarMenuLateral();">
+  <button type="button" class="drawer-item" data-solo-admin="true" onclick="exportarRespaldoJSON(); cerrarMenuLateral();">
     <span class="ico">💾</span>
     <div><span>Exportar Respaldo (JSON)</span><small>Descargar copia de seguridad</small></div>
   </button>
@@ -88,6 +118,7 @@
   <div class="barra-titulo">
     <span>🛒 Pulpería</span>
     <span id="estadoSyncPill" class="sync-dot-only syncing" title="Cargando..."></span>
+    <span id="badgeRolUsuario" class="badge-en-vivo" style="display:none;"></span>
   </div>
   <button type="button" class="btn-menu-lateral" onclick="abrirMenuLateral()" title="Menú de opciones">☰</button>
 </header>
@@ -99,16 +130,16 @@
     <span>Ventas</span>
     <span id="badgeCarritoNav" class="badge-nav-carrito">0</span>
   </button>
-  <button class="nav-btn" id="btn_p2" onclick="cambiarPagina('p2')"><span class="nav-ico">💵</span><span>Caja</span></button>
+  <button class="nav-btn" id="btn_p2" data-solo-admin="true" onclick="cambiarPagina('p2')"><span class="nav-ico">💵</span><span>Caja</span></button>
   <button class="nav-btn" id="btn_p3" onclick="cambiarPagina('p3')"><span class="nav-ico">📦</span><span>Productos</span></button>
-  <button class="nav-btn" id="btn_p5" onclick="cambiarPagina('p5')" style="position:relative;">
+  <button class="nav-btn" id="btn_p5" data-solo-admin="true" onclick="cambiarPagina('p5')" style="position:relative;">
     <span class="nav-ico">🚚</span>
     <span>Proveedores</span>
     <span id="badgeCompraNav" class="badge-nav-carrito">0</span>
     <span id="badgeProvHoyNav" class="badge-nav-prov" title="Proveedores que visitan hoy">0</span>
   </button>
-  <button class="nav-btn" id="btn_p4" onclick="cambiarPagina('p4')"><span class="nav-ico">📅</span><span>Historial</span></button>
-  <button class="nav-btn" id="btn_p6" onclick="cambiarPagina('p6')"><span class="nav-ico">📊</span><span>Resumen</span></button>
+  <button class="nav-btn" id="btn_p4" data-solo-admin="true" onclick="cambiarPagina('p4')"><span class="nav-ico">📅</span><span>Historial</span></button>
+  <button class="nav-btn" id="btn_p6" data-solo-admin="true" onclick="cambiarPagina('p6')"><span class="nav-ico">📊</span><span>Resumen</span></button>
 </nav>
 
 <main class="contenedor">
@@ -222,7 +253,7 @@
             <span style="font-size:0.82rem; opacity:0.75;">TOTAL A COBRAR</span>
             <div class="total-amount" id="totalCarrito">L 0</div>
           </div>
-          <button type="button" id="btnRegistrarVenta" class="btn btn-exito" onclick="guardarVenta()">✅ Registrar Venta (G)</button>
+          <button type="button" id="btnRegistrarVenta" class="btn btn-exito" data-solo-admin="true" onclick="guardarVenta()">✅ Registrar Venta (G)</button>
         </div>
       </div>
 
@@ -544,7 +575,7 @@
           </table>
         </div>
 
-        <!-- FLETE + ISV 15% + FECHA + HORA (SIEMPRE VISIBLE) -->
+        <!-- FLETE + ISV 15% + ORIGEN DE PAGO + FECHA + HORA -->
         <div class="prov-extras-grid">
           <div class="field prov-col-flete">
             <label for="transporteCompra">🚚 Flete (L)</label>
@@ -557,6 +588,15 @@
               <input type="checkbox" id="chkIsvCompra" onchange="recalcularTotalCompraUI()" title="Activar/desactivar ISV 15%">
               <div id="isvMontoCompraTxt" class="precio-readonly-box" style="flex:1; min-width:0;">L 0.00</div>
             </div>
+          </div>
+
+          <div class="field" style="flex:1 1 170px; min-width:155px;">
+            <label for="origenPagoCompra">Origen de Pago</label>
+            <select id="origenPagoCompra">
+              <option value="caja">💵 Caja (descuenta hoy)</option>
+              <option value="propio">💳 Dinero mío (Me debo)</option>
+              <option value="regalo">🎁 Regalo / Familiar</option>
+            </select>
           </div>
 
           <div class="field prov-col-fecha">
@@ -652,7 +692,6 @@
     <div id="subProvExtra" style="display:none;">
       <div class="card">
         <h2>💸 Registrar Gasto / Salida Extra</h2>
-        <!-- FILA 1: Concepto + Categoría -->
         <div class="gasto-row-top">
           <div class="field gasto-col-concepto">
             <label for="gastoConcepto">Concepto</label>
@@ -669,7 +708,6 @@
             </select>
           </div>
         </div>
-        <!-- FILA 2: Monto + Fecha + Hora juntos + botón Agregar -->
         <div class="gasto-row-meta">
           <div class="field gasto-col-monto">
             <label for="gastoMonto">Monto (L)</label>
@@ -686,7 +724,6 @@
           <button type="button" class="btn btn-primario gasto-col-btn" onclick="agregarGastoALista()">+ Agregar</button>
         </div>
 
-        <!-- LISTA TEMPORAL DE GASTOS A GUARDAR -->
         <div class="table-wrap" style="margin-top:12px;">
           <table>
             <thead><tr><th>Concepto</th><th>Categoría</th><th>Monto</th><th></th></tr></thead>
@@ -720,7 +757,7 @@
         </div>
       </div>
 
-      <!-- AJUSTE DE MERMA (DESCUENTA STOCK SIN AFECTAR CAJA NI VENTAS) -->
+      <!-- AJUSTE DE MERMA -->
       <div class="card">
         <h2>🥀 Ajuste de Merma (Sin afectar caja)</h2>
         <p style="font-size:0.82rem; opacity:0.78; margin:-4px 0 10px;">Descuenta productos vencidos, dañados o de uso propio directamente del stock.</p>
@@ -769,6 +806,9 @@
         <div class="kpi-pill"><span>Ganancia Neta Real</span><strong id="statGananciaNeta" style="color:var(--exito);">L 0</strong><small id="statMargenProm">Margen: 0%</small></div>
         <div class="kpi-pill"><span>Compras / Inversión</span><strong id="statComprasTot" style="color:var(--peligro);">L 0</strong><small id="statFlujoNeto">Flujo: L 0</small></div>
       </div>
+      <div class="kpi-strip" style="margin-bottom:16px;">
+        <div class="kpi-pill"><span>💳 Me debo (Capital propio)</span><strong id="statMeDeboTot" style="color:var(--alerta);">L 0.00</strong><small>Compras pagadas de tu bolsa</small></div>
+      </div>
       <div class="two-col">
         <div><h3 style="font-size:1rem; color:var(--primario); margin-bottom:8px;">🏆 Más Vendidos (Top 8)</h3><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Uds.</th><th>Venta</th><th>Ganancia</th></tr></thead><tbody id="tablaTopProductos"></tbody></table></div></div>
         <div><h3 style="font-size:1rem; color:var(--primario); margin-bottom:8px;">📂 Ventas por Categoría</h3><div class="table-wrap"><table><thead><tr><th>Categoría</th><th>Uds.</th><th>Total</th></tr></thead><tbody id="tablaVentasCategoria"></tbody></table></div></div>
@@ -792,7 +832,7 @@
 </main>
 
 <!-- BOTÓN FLOTANTE CONTEXTUAL -->
-<button type="button" id="fabNuevoProducto" class="fab-nuevo-prod" onclick="abrirModalNuevoProducto()">+ Producto</button>
+<button type="button" id="fabNuevoProducto" class="fab-nuevo-prod" data-solo-admin="true" onclick="abrirModalNuevoProducto()">+ Producto</button>
 
 <!-- BOTÓN FLOTANTE PARA VOLVER ARRIBA -->
 <button type="button" id="btnVolverArriba" class="btn-volver-arriba" title="Volver arriba" aria-label="Volver arriba" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })">
@@ -892,6 +932,14 @@
       <div class="field"><label for="ecFecha">Fecha</label><input type="date" id="ecFecha"></div>
       <div class="field"><label for="ecHora">Hora</label><input type="time" id="ecHora"></div>
       <div class="field"><label for="ecProveedor">Proveedor</label><input type="text" id="ecProveedor"></div>
+      <div class="field">
+        <label for="ecOrigenPago">Origen de Pago</label>
+        <select id="ecOrigenPago">
+          <option value="caja">💵 Caja (descuenta hoy)</option>
+          <option value="propio">💳 Dinero mío (Me debo)</option>
+          <option value="regalo">🎁 Regalo / Familiar</option>
+        </select>
+      </div>
       <div class="field"><label for="ecTransporte">Flete / Ajuste (L)</label><input type="number" inputmode="decimal" step="any" id="ecTransporte" oninput="recalcularTotalModalCompra()"></div>
       <div class="field"><label for="ecIsv">ISV 15% (L)</label><input type="number" inputmode="decimal" step="any" min="0" id="ecIsv" oninput="recalcularTotalModalCompra()"></div>
     </div>
@@ -907,6 +955,24 @@
         <button type="button" class="btn btn-sec btn-cerrar-rojo" onclick="cerrarModalEditarCompra()">Cancelar</button>
         <button type="button" class="btn btn-exito" onclick="guardarEdicionCompraCompleta()">💾 Guardar Compra</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL REDONDEO DE COMPRA -->
+<div id="modalRedondeoCompra" class="modal-backdrop">
+  <div class="modal-box" style="max-width:380px; text-align:center;">
+    <div class="modal-header" style="justify-content:center;">
+      <h2>🔢 Total con Decimales</h2>
+    </div>
+    <p id="textoRedondeoCompra" style="font-size:0.95rem; opacity:0.88; margin:8px 0 16px;">
+      ¿Cómo deseas guardar el total de esta compra?
+    </p>
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      <button type="button" id="btnRedondeoExacto" class="btn btn-primario">Exacto</button>
+      <button type="button" id="btnRedondeoArriba" class="btn btn-sec">Redondear arriba</button>
+      <button type="button" id="btnRedondeoAbajo" class="btn btn-sec">Redondear abajo</button>
+      <button type="button" id="btnRedondeoCancelar" class="btn btn-peligro">Cancelar</button>
     </div>
   </div>
 </div>
@@ -933,9 +999,17 @@
 <script src="js/ventas_caja.js"></script>
 <script src="js/productos_prov.js"></script>
 <script>
-  sb.auth.getSession().then(({ data }) => {
+  sb.auth.getSession().then(async ({ data }) => {
     if (data && data.session) {
+      document.getElementById('skeletonOverlay')?.classList.add('visible');
       document.getElementById('loginOverlay').classList.add('oculto');
+      const u = data.session.user;
+      const rol = typeof obtenerRolUsuarioActual === 'function'
+        ? await obtenerRolUsuarioActual(u?.email, u)
+        : String(u?.app_metadata?.rol || u?.user_metadata?.rol || 'usuario').toLowerCase();
+      if (typeof aplicarRolUI === 'function') {
+        aplicarRolUI(rol);
+      }
       iniciarRealtimeSupabase();
     }
   });

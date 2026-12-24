@@ -407,6 +407,7 @@ function renderDetalleCategoria() {
 
   const costosMap = obtenerMapaCostosUnitarios();
   const rotMap = obtenerMapaRotacion30Dias();
+  const esAdmin = window.ROL_USUARIO !== 'usuario';
 
   contTab.innerHTML = Array.from(mapaTablas.entries()).map(([nomTabla, items]) => {
     const cardsHtml = items.sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => {
@@ -422,31 +423,31 @@ function renderDetalleCategoria() {
 
       return `
         <div class="prod-card ${agotado ? 'agotado' : ''} ${resaltado ? 'resaltado-verde' : ''}" id="prod_card_${p.fila}">
-          <div class="acciones-edit-prod-card">
+          ${esAdmin ? `<div class="acciones-edit-prod-card">
             <button type="button" class="btn-guardar-prod-card" onclick="guardarEditInlineProd(${p.fila})">Guardar</button>
             <button type="button" class="btn-cancelar-prod-card" onclick="cancelarEditInlineProd(${p.fila}, ${p.precio}, ${p.cantidad})">✕</button>
-          </div>
+          </div>` : ''}
           <div class="prod-card-top">
             <div class="prod-card-nombre">${escHtml(p.nombre)}</div>
             <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
               <span class="badge-stock">${agotado ? 'Agotado' : `${p.cantidad} u`}</span>
-              <button type="button" class="btn-edit-prod-card" title="Editar producto" onclick="abrirModalEditarProducto(${p.fila})">✏️</button>
+              ${esAdmin ? `<button type="button" class="btn-edit-prod-card" title="Editar producto" onclick="abrirModalEditarProducto(${p.fila})">✏️</button>` : ''}
             </div>
           </div>
-          <div class="prod-costo-tag">
+          ${esAdmin ? `<div class="prod-costo-tag">
             <span>${cu > 0 ? `Costo: ${fmtL(cu)}` : 'Sin costo reg.'} ${margenHtml}</span>
             ${badgeRotacionHtml(uds30)}
-          </div>
+          </div>` : ''}
           <div class="prod-card-inputs">
             <div class="mini-campo">
               <span>Precio (L)</span>
               <input type="number" inputmode="numeric" class="input-celda precio-txt" id="inp_pre_${p.fila}" value="${p.precio}" min="0"
-                     oninput="marcarEditInlineProd(${p.fila})">
+                     ${esAdmin ? `oninput="marcarEditInlineProd(${p.fila})"` : 'disabled'}>
             </div>
             <div class="mini-campo">
               <span>Stock</span>
               <input type="number" inputmode="numeric" class="input-celda" id="inp_stk_${p.fila}" value="${p.cantidad}" min="0"
-                     oninput="marcarEditInlineProd(${p.fila})">
+                     ${esAdmin ? `oninput="marcarEditInlineProd(${p.fila})"` : 'disabled'}>
             </div>
           </div>
         </div>
@@ -1012,6 +1013,7 @@ function guardarCompraDetallada() {
   const totalCalc = Number((sub + trans + isvMonto).toFixed(2));
   const fechaCustom = document.getElementById('fechaCompraCustom')?.value || null;
   const horaCustom = document.getElementById('horaCompraCustom')?.value || null;
+  const origenPago = document.getElementById('origenPagoCompra')?.value || 'caja';
 
   // Preguntar redondeo si el total tiene decimales
   if (!Number.isInteger(totalCalc)) {
@@ -1049,7 +1051,7 @@ function guardarCompraDetallada() {
       mostrarToast('✅ Compra registrada', 'ok');
     })
     .withFailureHandler(err => { actualizarSyncDot('error'); mostrarToast('Error: ' + err, 'err'); })
-    .registrarCompraDetallada(prov, carritoCompra, sumar, trans, fechaCustom, horaCustom, isvMonto);
+    .registrarCompraDetallada(prov, carritoCompra, sumar, trans, fechaCustom, horaCustom, isvMonto, origenPago);
 }
 
 /* ==================== GASTOS / EXTRAS EN LISTA (SUB-PESTAÑA 4) ==================== */
@@ -1340,6 +1342,7 @@ function renderPedidosGenerales() {
         fechaLatam: c.fechaLatam || '',
         hora: c.hora || '',
         proveedor: c.proveedor || 'General',
+        origenPago: c.origenPago || 'caja',
         subtotal: 0,
         transporte: 0,
         isv: 0,
@@ -1404,6 +1407,8 @@ function renderPedidosGenerales() {
     const esGrupo = it.items.length > 1;
     const filasJson = JSON.stringify(it.items.map(x => x.fila));
     const extras = [];
+    const tagOrigen = it.origenPago === 'propio' ? '💳 Mío' : (it.origenPago === 'regalo' ? '🎁 Regalo' : '');
+    if (tagOrigen) extras.push(tagOrigen);
     if (it.transporte !== 0) extras.push(`Flete/Ajuste: ${fmtLDec(it.transporte)}`);
     if (it.isv > 0) extras.push(`ISV 15%: ${fmtLDec(it.isv)}`);
     const extrasTxt = extras.length ? `<br><small style="opacity:0.75;">${extras.join(' · ')}</small>` : '';

@@ -188,8 +188,26 @@ function cerrarMenuLateral() {
   document.getElementById('drawerPanel')?.classList.remove('abierto');
 }
 
-/* ==================== NAVEGACIÓN ENTRE PÁGINAS ==================== */
+/* ==================== ROLES Y NAVEGACIÓN ENTRE PÁGINAS ==================== */
+function aplicarRolUI(rol) {
+  const esAdmin = String(rol || 'usuario').toLowerCase() === 'admin';
+  window.ROL_USUARIO = esAdmin ? 'admin' : 'usuario';
+
+  document.querySelectorAll('[data-solo-admin="true"]').forEach(el => {
+    el.style.display = esAdmin ? '' : 'none';
+  });
+
+  const badge = document.getElementById('badgeRolUsuario');
+  if (badge) badge.style.display = 'none';
+
+  if (!esAdmin && !['p1', 'p3'].includes(paginaActual)) {
+    cambiarPagina('p1');
+  }
+}
+
 function cambiarPagina(id) {
+  const esAdmin = window.ROL_USUARIO === 'admin';
+  if (!esAdmin && !['p1', 'p3'].includes(id)) id = 'p1';
   paginaActual = id;
   document.querySelectorAll('.pagina').forEach(p => p.classList.remove('activa'));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('activa'));
@@ -199,7 +217,7 @@ function cambiarPagina(id) {
 
   const fab = document.getElementById('fabNuevoProducto');
   if (fab) {
-    if (id === 'p3') {
+    if (id === 'p3' && esAdmin) {
       fab.className = 'fab-nuevo-prod visible';
       fab.innerHTML = '+ Producto';
       fab.style.padding = '';
@@ -288,6 +306,9 @@ function aplicarDatos(data) {
   if (paginaActual === 'p4') renderHistorialFiltrado();
   if (paginaActual === 'p5' && typeof renderSeccionProveedores === 'function') renderSeccionProveedores();
   if (paginaActual === 'p6' && typeof renderEstadisticas === 'function') renderEstadisticas();
+
+  document.body.classList.remove('auth-pendiente');
+  document.getElementById('skeletonOverlay')?.classList.remove('visible');
 }
 
 /* ==================== ACORDEONES Y BUSCADOR DE CLIENTES FIADOS ==================== */
@@ -635,6 +656,10 @@ function recalcularVuelto() {
 }
 
 function guardarVenta() {
+  if (window.ROL_USUARIO !== 'admin') {
+    mostrarToast('🔒 Solo el administrador puede registrar ventas', 'warn');
+    return;
+  }
   if (!carrito.length) { mostrarToast('Agrega al menos un producto', 'warn'); return; }
   const cliente = document.getElementById('inputClienteFiado').value.trim();
   if (metodoPagoActivo === 'Fiado' && !cliente) {
@@ -1071,6 +1096,7 @@ function renderCajaYBancos() {
         grupoId: k,
         proveedor: c.proveedor || 'General',
         hora: c.hora || '',
+        origenPago: c.origenPago || 'caja',
         subtotal: 0,
         transporte: 0,
         isv: 0,
@@ -1085,8 +1111,10 @@ function renderCajaYBancos() {
   });
 
   const listaGrupos = Array.from(gruposComp.values());
-  const totalCompHoy = listaGrupos.reduce((acc, g) => acc + g.subtotal + g.transporte + g.isv, 0);
-  document.getElementById('totalComprasHoyLabel').textContent = 'Hoy: ' + fmtLDec(totalCompHoy);
+  const totalCompHoy = listaGrupos
+    .filter(g => (g.origenPago || 'caja') === 'caja')
+    .reduce((acc, g) => acc + g.subtotal + g.transporte + g.isv, 0);
+  document.getElementById('totalComprasHoyLabel').textContent = 'Hoy (Caja): ' + fmtLDec(totalCompHoy);
 
   const tbComp = document.getElementById('tablaComprasCaja');
   tbComp.innerHTML = listaGrupos.length ? listaGrupos.map((g, idx) => {
@@ -1095,6 +1123,8 @@ function renderCajaYBancos() {
     const esGrupo = g.items.length > 1;
     const filasJson = JSON.stringify(g.items.map(it => it.fila));
     const extras = [];
+    const tagOrigen = g.origenPago === 'propio' ? '💳 Mío' : (g.origenPago === 'regalo' ? '🎁 Regalo' : '');
+    if (tagOrigen) extras.push(tagOrigen);
     if (g.transporte !== 0) extras.push(`Flete/Ajuste: ${fmtLDec(g.transporte)}`);
     if (g.isv > 0) extras.push(`ISV 15%: ${fmtLDec(g.isv)}`);
     const extrasTxt = extras.length ? ` · ${extras.join(' · ')}` : '';
@@ -1546,8 +1576,42 @@ document.addEventListener('DOMContentLoaded', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
   if (typeof sb !== 'undefined') {
+    let cargaInicialLista = false;
+
+    const aplicarRolDeSesion = async (session, esEventoAuth = false) => {
+      if (session && session.user) {
+        if (esEventoAuth && cargaInicialLista) return;
+
+        if (!cargaInicialLista) {
+          document.getElementById('skeletonOverlay')?.classList.add('visible');
+        }
+        document.body.classList.remove('auth-pendiente');
+
+        const u = session.user;
+        const rolReal = typeof obtenerRolUsuarioActual === 'function'
+          ? await obtenerRolUsuarioActual(u.email, u)
+          : String(u.app_metadata?.rol || u.user_metadata?.rol || 'usuario').toLowerCase();
+        localStorage.setItem('pulperia_rol', rolReal);
+        aplicarRolUI(rolReal);
+
+        cargaInicialLista = true;
+        sincronizarTodo(false);
+      } else {
+        cargaInicialLista = false;
+        localStorage.removeItem('pulperia_rol');
+        aplicarRolUI('usuario');
+        document.getElementById('skeletonOverlay')?.classList.remove('visible');
+        document.body.classList.add('auth-pendiente');
+      }
+    };
+
     sb.auth.getSession().then(({ data }) => {
-      if (data && data.session) sincronizarTodo(false);
+      aplicarRolDeSesion(data?.session || null, false);
+    });
+
+    sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED') return;
+      aplicarRolDeSesion(session || null, true);
     });
   }
 });
