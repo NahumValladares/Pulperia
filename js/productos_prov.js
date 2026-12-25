@@ -643,6 +643,8 @@ function abrirModalEditarCompra(grupoId) {
   document.getElementById('ecFecha').value = String(base.fechaIso || '').slice(0, 10);
   document.getElementById('ecHora').value = String(base.hora || '').slice(0, 5);
   document.getElementById('ecProveedor').value = base.proveedor || 'General';
+  const selOrigen = document.getElementById('ecOrigenPago');
+  if (selOrigen) selOrigen.value = base.origenPago || 'caja';
   document.getElementById('ecTransporte').value = sumaTransp.toFixed(2);
   document.getElementById('ecIsv').value = sumaIsv.toFixed(2);
 
@@ -681,6 +683,7 @@ function guardarEdicionCompraCompleta() {
   const fecha = document.getElementById('ecFecha').value;
   const hora = document.getElementById('ecHora').value;
   const proveedor = document.getElementById('ecProveedor').value.trim() || 'General';
+  const origenPago = document.getElementById('ecOrigenPago')?.value || 'caja';
   const transporte = Number(document.getElementById('ecTransporte').value) || 0;
   const isv = Math.max(0, Number(document.getElementById('ecIsv').value) || 0);
   if (!fecha) { mostrarToast('Selecciona una fecha válida', 'warn'); return; }
@@ -698,7 +701,7 @@ function guardarEdicionCompraCompleta() {
       mostrarToast('Error: ' + err, 'err');
     })
     .actualizarCompraCompleta({
-      grupoId, fecha, hora, proveedor, transporte, isv,
+      grupoId, fecha, hora, proveedor, transporte, isv, origenPago,
       itemsOriginales: editCompraOriginal,
       itemsNuevos: editCompraItems
     });
@@ -1001,7 +1004,49 @@ function recalcularTotalCompraUI() {
   if (el) el.textContent = 'L ' + (sub + trans + isvMonto).toFixed(2);
 }
 
-function guardarCompraDetallada() {
+function pedirRedondeoCompraModal(totalCalc) {
+  return new Promise(resolve => {
+    const modal = document.getElementById('modalRedondeoCompra');
+    const txt = document.getElementById('textoRedondeoCompra');
+    const btnExacto = document.getElementById('btnRedondeoExacto');
+    const btnArriba = document.getElementById('btnRedondeoArriba');
+    const btnAbajo = document.getElementById('btnRedondeoAbajo');
+    const btnCancelar = document.getElementById('btnRedondeoCancelar');
+
+    if (!modal || !btnExacto || !btnArriba || !btnAbajo || !btnCancelar) {
+      resolve('exacto');
+      return;
+    }
+
+    const arriba = Math.ceil(totalCalc);
+    const abajo = Math.floor(totalCalc);
+
+    if (txt) {
+      txt.innerHTML = `El total calculado es <strong>L ${totalCalc.toFixed(2)}</strong>.<br>¿Cómo deseas guardarlo?`;
+    }
+    btnExacto.textContent = `Exacto (L ${totalCalc.toFixed(2)})`;
+    btnArriba.textContent = `Redondear arriba (L ${arriba}.00)`;
+    btnAbajo.textContent = `Redondear abajo (L ${abajo}.00)`;
+
+    const cerrar = (valor) => {
+      modal.classList.remove('abierto');
+      btnExacto.onclick = null;
+      btnArriba.onclick = null;
+      btnAbajo.onclick = null;
+      btnCancelar.onclick = null;
+      resolve(valor);
+    };
+
+    btnExacto.onclick = () => cerrar('exacto');
+    btnArriba.onclick = () => cerrar('arriba');
+    btnAbajo.onclick = () => cerrar('abajo');
+    btnCancelar.onclick = () => cerrar('cancelar');
+
+    modal.classList.add('abierto');
+  });
+}
+
+async function guardarCompraDetallada() {
   if (!carritoCompra.length) { mostrarToast('Agrega al menos un producto', 'warn'); return; }
   const prov = document.getElementById('inputProvCompra').value.trim() || 'General';
   const chkStock = document.getElementById('checkSumarInventario');
@@ -1015,23 +1060,15 @@ function guardarCompraDetallada() {
   const horaCustom = document.getElementById('horaCompraCustom')?.value || null;
   const origenPago = document.getElementById('origenPagoCompra')?.value || 'caja';
 
-  // Preguntar redondeo si el total tiene decimales
+  // Abrir modal de redondeo si el total tiene decimales
   if (!Number.isInteger(totalCalc)) {
     const arriba = Math.ceil(totalCalc);
     const abajo = Math.floor(totalCalc);
-    const resp = prompt(
-      `El total calculado tiene decimales: L ${totalCalc.toFixed(2)}\n\n` +
-      `¿Cómo deseas guardarlo?\n` +
-      `1 = Exacto (L ${totalCalc.toFixed(2)})\n` +
-      `2 = Redondear arriba (L ${arriba}.00)\n` +
-      `3 = Redondear abajo (L ${abajo}.00)`,
-      '1'
-    );
-    if (resp === null) return; // Canceló
-    const op = resp.trim();
-    if (op === '2') {
+    const opcion = await pedirRedondeoCompraModal(totalCalc);
+    if (opcion === 'cancelar') return;
+    if (opcion === 'arriba') {
       trans = Number((trans + (arriba - totalCalc)).toFixed(2));
-    } else if (op === '3') {
+    } else if (opcion === 'abajo') {
       trans = Number((trans + (abajo - totalCalc)).toFixed(2));
     }
   }
@@ -1661,6 +1698,9 @@ function renderEstadisticas() {
   document.getElementById('statMargenProm').textContent = `Margen: ${margen}%`;
   document.getElementById('statComprasTot').textContent = fmtL(comprasTot);
   document.getElementById('statFlujoNeto').textContent = `Flujo: ${fmtL(ventasTot - comprasTot - gastosTot)}`;
+
+  const elMeDebo = document.getElementById('statMeDeboTot');
+  if (elMeDebo) elMeDebo.textContent = fmtLDec(DATOS.totalMeDebo || 0);
 
   const topProd = Array.from(mapaProd.values()).sort((a, b) => b.venta - a.venta).slice(0, 8);
   document.getElementById('tablaTopProductos').innerHTML = topProd.length

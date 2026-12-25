@@ -298,9 +298,62 @@ async function sbObtenerDatosIniciales() {
     monto: Number(b.monto) || 0
   }));
 
-  const bacMovs = bancosRaw.filter(b => normTxt(b.banco).includes('bac'));
-  const atlMovs = bancosRaw.filter(b => normTxt(b.banco).includes('atl'));
-  const calcSaldo = arr => arr.reduce((a, m) => a + (m.tipo === 'Retiro' ? -m.monto : m.monto), 0);
+  const bacRetirosRaw = bancosRaw.filter(b => normTxt(b.banco).includes('bac') && normTxt(b.tipo).includes('retiro'));
+  const atlRetirosRaw = bancosRaw.filter(b => normTxt(b.banco).includes('atl') && normTxt(b.tipo).includes('retiro'));
+
+  // Agrupar ventas por grupoId para generar movimientos con detalle real
+  const construirMovimientosDesdeVentas = (filtroBanco, nombreBanco) => {
+    const mapa = new Map();
+    todasLasVentas
+      .filter(v => normTxt(v.metodo).includes(filtroBanco))
+      .forEach(v => {
+        const k = v.grupoId || `VTA_${v.fila}`;
+        if (!mapa.has(k)) {
+          mapa.set(k, {
+            fila: `v_${k}`,
+            grupoId: k,
+            fechaIso: v.fechaIso,
+            fechaLatam: v.fechaLatam,
+            banco: nombreBanco,
+            tipo: 'Ingreso',
+            items: [],
+            monto: 0
+          });
+        }
+        const m = mapa.get(k);
+        m.items.push(`${v.cantidad}x ${v.producto}`);
+        m.monto += v.subtotal;
+      });
+    return Array.from(mapa.values()).map(m => ({
+      fila: m.fila,
+      grupoId: m.grupoId,
+      fechaIso: m.fechaIso,
+      fechaLatam: m.fechaLatam,
+      banco: m.banco,
+      tipo: m.tipo,
+      detalle: `Venta: ${m.items.join(', ')}`,
+      monto: m.monto
+    }));
+  };
+
+  const bacIngresosMovs = construirMovimientosDesdeVentas('bac', 'BAC');
+  const atlIngresosMovs = construirMovimientosDesdeVentas('atl', 'Atlántida');
+
+  const ordenarDesc = (a, b) => String(b.fechaIso || '').localeCompare(String(a.fechaIso || ''));
+  const bacMovs = [...bacIngresosMovs, ...bacRetirosRaw].sort(ordenarDesc);
+  const atlMovs = [...atlIngresosMovs, ...atlRetirosRaw].sort(ordenarDesc);
+
+  // Ingresos reales desde ventas por método
+  const ventasBacTotal = bacIngresosMovs.reduce((a, m) => a + m.monto, 0);
+  const ventasAtlTotal = atlIngresosMovs.reduce((a, m) => a + m.monto, 0);
+
+  // Retiros registrados en tabla `bancos`
+  const retirosBac = bacRetirosRaw.reduce((a, m) => a + m.monto, 0);
+  const retirosAtl = atlRetirosRaw.reduce((a, m) => a + m.monto, 0);
+
+  const bacSaldo = Math.max(0, ventasBacTotal - retirosBac);
+  const atlSaldo = Math.max(0, ventasAtlTotal - retirosAtl);
+
   const retirosBancoHoy = bancosRaw
     .filter(b => b.tipo === 'Retiro' && b.fechaIso === hoyIso)
     .reduce((a, b) => a + b.monto, 0);
@@ -349,8 +402,8 @@ async function sbObtenerDatosIniciales() {
     fiadosCobradosHoy,
     retirosBancoHoy,
     bancos: {
-      bac: { saldo: calcSaldo(bacMovs), movimientos: bacMovs },
-      atlantida: { saldo: calcSaldo(atlMovs), movimientos: atlMovs }
+      bac: { saldo: bacSaldo, movimientos: bacMovs },
+      atlantida: { saldo: atlSaldo, movimientos: atlMovs }
     },
     billetes,
     billetesIniciales,
@@ -397,7 +450,7 @@ async function sbRegistrarVenta(carrito, metodoPago, clienteFiado, fechaCustom, 
   const detalle = carrito.map(it => `${it.cantidad}x ${it.nombre}`).join(', ');
 
   if (metodoPago === 'BAC' || metodoPago === 'Atlántida') {
-    await sb.from('bancos').insert({
+    const { error: errB } = await sb.from('bancos').insert({
       grupo_id: grupoId,
       fecha,
       banco: metodoPago,
@@ -405,6 +458,7 @@ async function sbRegistrarVenta(carrito, metodoPago, clienteFiado, fechaCustom, 
       detalle: `Venta: ${detalle}`,
       monto: total
     });
+    if (errB) console.error('Error guardando en bancos:', errB);
   } else if (metodoPago === 'Fiado') {
     const { error: errF } = await sb.from('fiados').insert({
       grupo_id: grupoId,
