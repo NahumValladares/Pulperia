@@ -1808,3 +1808,52 @@ body.oscuro .sk-card {
 .sk-line { height: 14px; width: 100%; }
 .sk-line-sm { height: 14px; width: 68%; }
 .sk-input { height: 42px; width: 100%; }
+
+.metodo-chip.activo-merma {
+  background: var(--peligro);
+  color: #fff;
+  border-color: var(--peligro);
+  box-shadow: 0 4px 12px var(--peligro-suave);
+}
+@media (min-width: 721px) {
+  .metodo-pago-bar {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   14. GRID UNIFICADO DE RESUMEN (3x2 EN PC / 2x3 EN MÓVIL)
+   ========================================================================== */
+.kpi-grid-resumen {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+  width: 100%;
+}
+
+.kpi-grid-resumen .kpi-pill {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+@media (max-width: 720px) {
+  .kpi-grid-resumen {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .kpi-grid-resumen .kpi-pill {
+    min-height: 82px;
+    padding: 10px 9px;
+  }
+}
+
+/* Asegura que el select de Vista del Día en Historial tenga la misma altura que la fecha */
+#wrapVistaHistDia select {
+  width: 100%;
+  height: 46px;
+}

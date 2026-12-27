@@ -7,6 +7,7 @@ let productoSeleccionadoVenta = null;
 let indiceSugerencia = -1;
 let metodoPagoActivo = 'Efectivo';
 let modoHistorial = 'dia';
+let modoVistaHistDia = 'agrupado';
 let paginaActual = 'p1';
 let filaEditandoProd = null;
 let sincronizacionEnCurso = false;
@@ -57,52 +58,13 @@ function hayEdicionActivaUsuario() {
 
 /* ==================== BADGE PROVEEDORES QUE VISITAN HOY ==================== */
 function actualizarBadgeProveedoresHoy() {
-  const badge = document.getElementById('badgeProvHoyNav');
-  if (!badge) return;
-
-  const provs = DATOS.proveedores || [];
-  if (!provs.length) {
-    badge.classList.remove('visible');
-    badge.textContent = '0';
+  if (typeof actualizarBadgeProvHoyNav === 'function') {
+    actualizarBadgeProvHoyNav();
     return;
   }
-
-  // Obtener el día actual en Honduras
-  const diaStr = new Intl.DateTimeFormat('es-HN', {
-    timeZone: 'America/Tegucigalpa',
-    weekday: 'long'
-  }).format(new Date());
-  const diaNorm = normTxtLocal(diaStr);
-
-  // Palabras / abreviaturas válidas por día
-  const mapaPatrones = {
-    domingo: ['domingo', 'dom', 'do'],
-    lunes: ['lunes', 'lun', 'lu'],
-    martes: ['martes', 'mar', 'ma'],
-    miercoles: ['miercoles', 'mier', 'mie', 'mi'],
-    jueves: ['jueves', 'jue', 'ju'],
-    viernes: ['viernes', 'vie', 'vi'],
-    sabado: ['sabado', 'sab', 'sa']
-  };
-
-  const patronesHoy = mapaPatrones[diaNorm] || [diaNorm];
-  let count = 0;
-
-  provs.forEach(p => {
-    const diasTxt = normTxtLocal(p.dias || '');
-    if (!diasTxt) return;
-    if (diasTxt.includes('diario') || diasTxt.includes('todos')) {
-      count++;
-      return;
-    }
-    const tokens = diasTxt.split(/[\s,;/\-y]+/).filter(Boolean);
-    const coincide = tokens.some(tok => patronesHoy.includes(tok));
-    if (coincide) count++;
-  });
-
-  badge.textContent = String(count);
-  badge.classList.toggle('visible', count > 0);
-  badge.title = `${count} ${count === 1 ? 'proveedor visita' : 'proveedores visitan'} hoy (${diaStr})`;
+  const badge = document.getElementById('badgeProvHoyNav');
+  if (!badge) return;
+  badge.classList.remove('visible');
 }
 
 /* ==================== TOAST, LOGIN, TEMA, RESPALDO Y MENÚ ==================== */
@@ -621,9 +583,13 @@ function seleccionarMetodoPago(metodo) {
   document.getElementById('chipMetodoBAC').className = 'metodo-chip' + (metodo === 'BAC' ? ' activo-bac' : '');
   document.getElementById('chipMetodoAtlantida').className = 'metodo-chip' + (metodo === 'Atlántida' ? ' activo-atl' : '');
   document.getElementById('chipMetodoFiado').className = 'metodo-chip' + (metodo === 'Fiado' ? ' activo-fiado' : '');
+  const chipM = document.getElementById('chipMetodoMerma');
+  if (chipM) chipM.className = 'metodo-chip' + (metodo === 'Merma' ? ' activo-merma' : '');
 
   document.getElementById('wrapCalculadoraVuelto').style.display = metodo === 'Efectivo' ? 'block' : 'none';
   document.getElementById('wrapClienteFiado').style.display = metodo === 'Fiado' ? 'block' : 'none';
+  const wrapM = document.getElementById('wrapMotivoMermaVenta');
+  if (wrapM) wrapM.style.display = metodo === 'Merma' ? 'block' : 'none';
 }
 
 function aplicarPagoRapido(val) {
@@ -667,6 +633,9 @@ function guardarVenta() {
     document.getElementById('inputClienteFiado').focus();
     return;
   }
+
+  const motivoMerma = document.getElementById('selectMotivoMermaVenta')?.value || 'Mal estado';
+  const metodoFinal = metodoPagoActivo === 'Merma' ? `Merma (${motivoMerma})` : metodoPagoActivo;
 
   const fechaCustom = document.getElementById('fechaVentaCustom')?.value || null;
   const horaCustom = document.getElementById('horaVentaCustom')?.value || null;
@@ -712,7 +681,7 @@ function guardarVenta() {
       actualizarSyncDot('error', 'Error');
       mostrarToast('Error al guardar venta: ' + err, 'err');
     })
-    .registrarVenta(carrito, metodoPagoActivo, cliente, fechaCustom, horaCustom);
+    .registrarVenta(carrito, metodoFinal, cliente, fechaCustom, horaCustom);
 }
 
 /* ==================== MODAL EDITAR VENTA COMPLETA ==================== */
@@ -831,6 +800,7 @@ function guardarEdicionVentaCompleta() {
 /* ==================== HISTORIAL DE HOY Y AGRUPACIÓN ==================== */
 function badgeMetodoHtml(metodo) {
   const m = String(metodo || 'Efectivo');
+  if (m.toLowerCase().includes('merma')) return `<span class="badge-metodo" style="background:rgba(239,68,68,0.18); color:#f87171;">${escHtml(m)}</span>`;
   if (m.includes('BAC')) return `<span class="badge-metodo badge-bac">${escHtml(m)}</span>`;
   if (m.includes('Atl')) return `<span class="badge-metodo badge-atl">${escHtml(m)}</span>`;
   if (m.includes('Fiado')) return `<span class="badge-metodo badge-fiado">${escHtml(m)}</span>`;
@@ -1349,7 +1319,7 @@ function eliminarGrupoComprasCaja(filas) {
     .eliminarGrupoCompras(filas);
 }
 
-/* ==================== PÁGINA 4: HISTORIAL (AGRUPADO POR PRODUCTO) ==================== */
+/* ==================== PÁGINA 4: HISTORIAL (AGRUPADO POR PRODUCTO / POR HORA) ==================== */
 function formatearRangoFechasCorto(fechasIso) {
   const unicas = [...new Set((fechasIso || []).filter(Boolean))].sort();
   if (!unicas.length) return '';
@@ -1409,6 +1379,15 @@ function badgeMetodoHistorialHtml(metodo) {
   return badgeMetodoHtml(metodo);
 }
 
+function cambiarVistaHistDia(vista) {
+  modoVistaHistDia = vista === 'hora' ? 'hora' : 'agrupado';
+  const sel = document.getElementById('selectVistaHistDia');
+  if (sel && sel.value !== modoVistaHistDia) sel.value = modoVistaHistDia;
+  document.getElementById('btnHistDiaAgrupado')?.classList.toggle('activa', modoVistaHistDia === 'agrupado');
+  document.getElementById('btnHistDiaHora')?.classList.toggle('activa', modoVistaHistDia === 'hora');
+  renderHistorialFiltrado();
+}
+
 function cambiarModoHistorial(modo) {
   modoHistorial = modo;
   document.getElementById('tabHistDia').classList.toggle('activa', modo === 'dia');
@@ -1416,6 +1395,10 @@ function cambiarModoHistorial(modo) {
   document.getElementById('tabHistMes').classList.toggle('activa', modo === 'mes');
   document.getElementById('wrapFiltroDia').style.display = modo === 'dia' ? 'flex' : 'none';
   document.getElementById('wrapFiltroMes').style.display = modo === 'mes' ? 'flex' : 'none';
+  const wrapVista = document.getElementById('wrapVistaHistDia');
+  if (wrapVista) wrapVista.style.display = modo === 'dia' ? 'flex' : 'none';
+  const wrapBuscar = document.getElementById('wrapBuscarHistorial');
+  if (wrapBuscar) wrapBuscar.style.display = modo === 'dia' ? 'none' : 'flex';
   renderHistorialFiltrado();
 }
 
@@ -1453,25 +1436,80 @@ function renderHistorialFiltrado() {
     filtradas = todas.filter(v => v.fechaIso >= limIso);
   }
 
-  const qHistRaw = (document.getElementById('inputBuscarHistorial')?.value || '').trim();
-  const qHistNorm = normTxtLocal(qHistRaw);
-  if (qHistNorm) {
-    filtradas = filtradas.filter(v => {
-      const mNorm = normTxtLocal(v.metodo);
-      if (qHistNorm === 'banco' || qHistNorm === 'bancos') {
-        return mNorm.includes('bac') || mNorm.includes('atl');
-      }
-      return coincideBusqueda(`${v.producto} ${v.metodo}`, qHistRaw);
-    });
+  if (modoHistorial !== 'dia') {
+    const qHistRaw = (document.getElementById('inputBuscarHistorial')?.value || '').trim();
+    const qHistNorm = normTxtLocal(qHistRaw);
+    if (qHistNorm) {
+      filtradas = filtradas.filter(v => {
+        const mNorm = normTxtLocal(v.metodo);
+        if (qHistNorm === 'banco' || qHistNorm === 'bancos') {
+          return mNorm.includes('bac') || mNorm.includes('atl');
+        }
+        return coincideBusqueda(`${v.producto} ${v.metodo}`, qHistRaw);
+      });
+    }
   }
 
   let tot = 0, ef = 0, ban = 0, fia = 0;
   filtradas.forEach(v => {
+    if (String(v.metodo || '').toLowerCase().includes('merma')) return;
     tot += v.subtotal;
     if (v.metodo.includes('Efectivo')) ef += v.subtotal;
     else if (v.metodo.includes('Fiado')) fia += v.subtotal;
     else ban += v.subtotal;
   });
+
+  if (modoHistorial === 'dia' && modoVistaHistDia === 'hora') {
+    const porHora = agruparVentas(filtradas).sort((a, b) => String(b.hora).localeCompare(String(a.hora)));
+    document.getElementById('totalHistorialPeriodo').textContent = fmtL(tot);
+    document.getElementById('cantidadVentasPeriodo').textContent = `${filtradas.length} registros · por hora`;
+    document.getElementById('desgloseMetodosHist').innerHTML = `
+      <span class="txt-efectivo" style="font-weight:700;">Efectivo: ${fmtL(ef)}</span>
+      <span class="txt-bancos" style="font-weight:700;">Bancos: ${fmtL(ban)}</span>
+      <span class="txt-fiado" style="font-weight:700;">Fiado: ${fmtL(fia)}</span>
+    `;
+    tbody.innerHTML = porHora.length ? porHora.map((g, idx) => {
+      const detId = `det_hhora_${idx}`;
+      const esGrupo = g.items.length > 1;
+      const resumen = esGrupo ? `${g.items.length} productos` : g.items[0].producto;
+      const filasJson = JSON.stringify(g.items.map(it => it.fila));
+      const primerId = g.items[0].fila;
+      return `
+        <tr style="cursor:pointer;" onclick="toggleDetalleGrupo('${detId}')">
+          <td style="white-space:nowrap;">${escHtml(g.hora)}</td>
+          <td><strong>${escHtml(resumen)}</strong></td>
+          <td>${badgeMetodoHtml(g.metodo)}</td>
+          <td><strong>${fmtL(g.total)}</strong></td>
+          <td onclick="event.stopPropagation()" style="white-space:nowrap;">
+            <button type="button" class="btn-edit-prod-card" title="Editar venta" onclick="abrirModalEditarVenta(${primerId})">✏️</button>
+            ${esGrupo
+              ? `<button type="button" class="btn btn-sec btn-sm" onclick="toggleDetalleGrupo('${detId}')">Detalle ▾</button>`
+              : `<button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})' title="Eliminar">✕</button>`}
+          </td>
+        </tr>
+        <tr id="${detId}" class="fila-detalle-hist" style="display:none;">
+          <td colspan="5">
+            <div class="detalle-hist-box">
+              <div class="detalle-hist-titulo">
+                <span>Detalle (${escHtml(g.hora)})</span>
+                <span style="display:flex; gap:6px;">
+                  <button type="button" class="btn-edit-prod-card" onclick="abrirModalEditarVenta(${primerId})">✏️ Editar</button>
+                  ${esGrupo ? `<button type="button" class="btn btn-peligro btn-sm" onclick='borrarGrupoVentas(${filasJson})'>✕ Eliminar grupo</button>` : ''}
+                </span>
+              </div>
+              ${g.items.map(it => `<div class="detalle-hist-item">
+                <span>${it.cantidad}x ${escHtml(it.producto)} (${fmtL(it.precio)})</span>
+                <span style="display:flex; align-items:center; gap:8px;">
+                  <strong>${fmtL(it.subtotal)}</strong>
+                  <button type="button" class="btn btn-peligro btn-sm" onclick="borrarVentaIndividual(${it.fila})" title="Eliminar ítem">✕</button>
+                </span>
+              </div>`).join('')}
+            </div>
+          </td>
+        </tr>`;
+    }).join('') : '<tr><td colspan="5" style="text-align:center; opacity:0.6;">Sin ventas en este día.</td></tr>';
+    return;
+  }
 
   const grupos = agruparVentasPorProducto(filtradas);
   document.getElementById('totalHistorialPeriodo').textContent = fmtL(tot);
@@ -1622,3 +1660,17 @@ window.addEventListener('scroll', () => {
   if (!btn) return;
   btn.classList.toggle('visible', window.scrollY > 300);
 }, { passive: true });
+
+/* ==================== AUTO-SYNC CADA 8 HORAS AL VOLVER A LA PESTAÑA ==================== */
+let ultimaSyncTimestamp = Date.now();
+const INTERVALO_AUTOSYNC_MS = 8 * 60 * 60 * 1000; // 8 horas
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (document.body.classList.contains('auth-pendiente')) return;
+  if (hayEdicionActivaUsuario()) return;
+  if (Date.now() - ultimaSyncTimestamp >= INTERVALO_AUTOSYNC_MS) {
+    ultimaSyncTimestamp = Date.now();
+    sincronizarTodo(false);
+  }
+});

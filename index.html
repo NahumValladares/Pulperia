@@ -188,6 +188,7 @@
           <button type="button" class="metodo-chip" id="chipMetodoBAC" onclick="seleccionarMetodoPago('BAC')">🏦 BAC</button>
           <button type="button" class="metodo-chip" id="chipMetodoAtlantida" onclick="seleccionarMetodoPago('Atlántida')">🏛️ Atlántida</button>
           <button type="button" class="metodo-chip" id="chipMetodoFiado" onclick="seleccionarMetodoPago('Fiado')">📝 Fiado</button>
+          <button type="button" class="metodo-chip" id="chipMetodoMerma" onclick="seleccionarMetodoPago('Merma')">🥀 Merma</button>
         </div>
 
         <!-- ACORDEÓN 1: CALCULADORA DE VUELTO (SOLO EFECTIVO) -->
@@ -226,6 +227,16 @@
             <button type="button" id="clearClienteFiado" class="btn-clear" onclick="limpiarClienteFiado()" title="Limpiar">✕</button>
           </div>
           <div id="sugerenciasClientesFiados" class="resultados-busqueda"></div>
+        </div>
+
+        <!-- SELECTOR DE MOTIVO (MERMA / MAL ESTADO) -->
+        <div id="wrapMotivoMermaVenta" class="field" style="display:none; margin-top:12px;">
+          <label for="selectMotivoMermaVenta">Motivo de la merma (no afecta caja, bancos ni fiados)</label>
+          <select id="selectMotivoMermaVenta">
+            <option value="Mal estado">Mal estado</option>
+            <option value="Vencido">Vencido</option>
+            <option value="Perdido / Faltante">Perdido / Faltante</option>
+          </select>
         </div>
 
         <!-- ACORDEÓN 2: FECHA Y HORA OPCIONALES -->
@@ -476,9 +487,22 @@
         <button type="button" class="pestana" id="tabHistMes" onclick="cambiarModoHistorial('mes')">Por Mes</button>
       </div>
       <div class="row" style="margin-bottom:14px;">
-        <div class="field" id="wrapFiltroDia"><label for="inputFiltroDia">Seleccionar Día</label><input type="date" id="inputFiltroDia" onchange="renderHistorialFiltrado()"></div>
-        <div class="field" id="wrapFiltroMes" style="display:none;"><label for="inputFiltroMes">Seleccionar Mes</label><input type="month" id="inputFiltroMes" onchange="renderHistorialFiltrado()"></div>
-        <div class="field" style="flex:2; min-width:190px;">
+        <div class="field" id="wrapFiltroDia">
+          <label for="inputFiltroDia">Seleccionar Día</label>
+          <input type="date" id="inputFiltroDia" onchange="renderHistorialFiltrado()">
+        </div>
+        <div class="field" id="wrapVistaHistDia">
+          <label for="selectVistaHistDia">Vista del Día</label>
+          <select id="selectVistaHistDia" onchange="cambiarVistaHistDia(this.value)">
+            <option value="agrupado">Agrupado por producto</option>
+            <option value="hora">Por hora (cronológico)</option>
+          </select>
+        </div>
+        <div class="field" id="wrapFiltroMes" style="display:none;">
+          <label for="inputFiltroMes">Seleccionar Mes</label>
+          <input type="month" id="inputFiltroMes" onchange="renderHistorialFiltrado()">
+        </div>
+        <div class="field" id="wrapBuscarHistorial" style="display:none; flex:2; min-width:190px;">
           <label for="inputBuscarHistorial">Filtrar producto o método</label>
           <div class="input-clear-wrap">
             <input type="text" id="inputBuscarHistorial" placeholder="Buscar producto o método (ej: bac, atlantida, bancos)..." oninput="alEscribirBusquedaHistorial()">
@@ -799,15 +823,19 @@
         <button type="button" class="pestana" id="tabStatSemana" onclick="cambiarPeriodoEstadisticas('semana')">Últimos 7 días</button>
         <button type="button" class="pestana" id="tabStatMes" onclick="cambiarPeriodoEstadisticas('mes')">Este Mes</button>
         <button type="button" class="pestana" id="tabStatTodo" onclick="cambiarPeriodoEstadisticas('todo')">Todo</button>
+        <button type="button" class="btn btn-sec btn-sm" onclick="exportarResumenCSV()">📥 Exportar CSV</button>
       </div>
-      <div class="kpi-strip-4">
+      <div class="field" id="wrapStatMes" style="display:none; max-width:220px; margin-bottom:14px;">
+        <label for="inputStatMes">Seleccionar Mes</label>
+        <input type="month" id="inputStatMes" onchange="renderEstadisticas()">
+      </div>
+      <div class="kpi-grid-resumen">
         <div class="kpi-pill"><span>Ventas Totales</span><strong id="statVentasTot" style="color:var(--primario);">L 0</strong><small id="statCantVentas">0 transacciones</small></div>
         <div class="kpi-pill"><span>Costo Mercadería</span><strong id="statCostoMerc">L 0</strong><small id="statGastosTxt">Gastos extra: L 0</small></div>
         <div class="kpi-pill"><span>Ganancia Neta Real</span><strong id="statGananciaNeta" style="color:var(--exito);">L 0</strong><small id="statMargenProm">Margen: 0%</small></div>
         <div class="kpi-pill"><span>Compras / Inversión</span><strong id="statComprasTot" style="color:var(--peligro);">L 0</strong><small id="statFlujoNeto">Flujo: L 0</small></div>
-      </div>
-      <div class="kpi-strip" style="margin-bottom:16px;">
         <div class="kpi-pill"><span>💳 Me debo (Capital propio)</span><strong id="statMeDeboTot" style="color:var(--alerta);">L 0.00</strong><small>Compras pagadas de tu bolsa</small></div>
+        <div class="kpi-pill"><span>🥀 Merma del período</span><strong id="statMermaTot" style="color:var(--peligro);">L 0.00</strong><small id="statMermaUds">0 uds. en merma</small></div>
       </div>
       <div class="two-col">
         <div><h3 style="font-size:1rem; color:var(--primario); margin-bottom:8px;">🏆 Más Vendidos (Top 8)</h3><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Uds.</th><th>Venta</th><th>Ganancia</th></tr></thead><tbody id="tablaTopProductos"></tbody></table></div></div>
@@ -823,6 +851,20 @@
             <table>
               <thead><tr><th>Producto</th><th>Categoría</th><th>Stock</th><th>Capital Estancado</th></tr></thead>
               <tbody id="tablaSinMovimiento"><tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin productos estancados.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="acordeon-inv-cat" style="margin-top:12px;">
+        <div class="acordeon-inv-header" onclick="const c=document.getElementById('cuerpoMermasEst'); const i=document.getElementById('icoMermasEst'); const ab=c.classList.toggle('abierto'); if(i) i.textContent = ab ? '▴' : '▾';">
+          <span>🥀 Detalle de Mermas en el período</span>
+          <span id="icoMermasEst">▾</span>
+        </div>
+        <div id="cuerpoMermasEst" class="acordeon-inv-body">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha / Hora</th><th>Producto</th><th>Cant.</th><th>Motivo</th></tr></thead>
+              <tbody id="tablaMermasEstadisticas"><tr><td colspan="4" style="text-align:center; opacity:0.6;">Sin mermas en este período.</td></tr></tbody>
             </table>
           </div>
         </div>

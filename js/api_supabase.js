@@ -235,8 +235,9 @@ async function sbObtenerDatosIniciales() {
   const historialHoy = todasLasVentas.filter(v => v.fechaIso === hoyIso);
   let ventasHoy = 0, ventasEfectivoHoy = 0, ventasBancoHoy = 0, ventasFiadoHoy = 0;
   historialHoy.forEach(v => {
-    ventasHoy += v.subtotal;
     const m = String(v.metodo || '');
+    if (m.toLowerCase().includes('merma')) return; // No afecta dinero
+    ventasHoy += v.subtotal;
     if (m.includes('Efectivo')) ventasEfectivoHoy += v.subtotal;
     else if (m.includes('Fiado')) ventasFiadoHoy += v.subtotal;
     else ventasBancoHoy += v.subtotal;
@@ -422,6 +423,7 @@ async function sbRegistrarVenta(carrito, metodoPago, clienteFiado, fechaCustom, 
   const hora = horaCustom || horaActual;
   const grupoId = `VTA_${Date.now()}`;
 
+  const esMerma = String(metodoPago || '').toLowerCase().includes('merma');
   const filasVenta = carrito.map(it => ({
     grupo_id: grupoId,
     fecha,
@@ -430,7 +432,7 @@ async function sbRegistrarVenta(carrito, metodoPago, clienteFiado, fechaCustom, 
     categoria: it.categoria || 'General',
     cantidad: Number(it.cantidad) || 1,
     precio: Math.round(Number(it.precio) || 0),
-    subtotal: Math.round((Number(it.cantidad) || 1) * (Number(it.precio) || 0)),
+    subtotal: esMerma ? 0 : Math.round((Number(it.cantidad) || 1) * (Number(it.precio) || 0)),
     metodo: metodoPago
   }));
 
@@ -538,6 +540,7 @@ async function sbActualizarVentaCompleta({ grupoId, fecha, hora, metodo, cliente
   await sb.from('fiados').delete().eq('grupo_id', grupoId);
 
   if (itemsNuevos && itemsNuevos.length > 0) {
+    const esMerma = String(metodo || '').toLowerCase().includes('merma');
     const filas = itemsNuevos.map(it => ({
       grupo_id: grupoId,
       fecha,
@@ -546,7 +549,7 @@ async function sbActualizarVentaCompleta({ grupoId, fecha, hora, metodo, cliente
       categoria: it.categoria || 'General',
       cantidad: Number(it.cantidad) || 1,
       precio: Math.round(Number(it.precio) || 0),
-      subtotal: Math.round((Number(it.cantidad) || 1) * (Number(it.precio) || 0)),
+      subtotal: esMerma ? 0 : Math.round((Number(it.cantidad) || 1) * (Number(it.precio) || 0)),
       metodo
     }));
     const { error } = await sb.from('ventas').insert(filas);
