@@ -872,18 +872,34 @@ async function sbCobrarFiadoClienteGeneral(cliente, abono) {
 }
 
 async function sbRetirarBancoACero(banco) {
-  const { fechaIso: hoyIso } = obtenerFechaHoraHN();
-  const { data: movs } = await sb.from('bancos').select('*');
-  const filtrados = (movs || []).filter(m => normTxt(m.banco).includes(normTxt(banco).slice(0, 3)));
-  const saldo = filtrados.reduce((a, m) => a + (m.tipo === 'Retiro' ? -Number(m.monto) : Number(m.monto)), 0);
+  const { fechaIso: hoyIso, hora: horaActual } = obtenerFechaHoraHN();
+  const pref = normTxt(banco).slice(0, 3); // 'bac' o 'atl'
+
+  const [resVentas, resBancos] = await Promise.all([
+    sb.from('ventas').select('metodo, subtotal'),
+    sb.from('bancos').select('banco, tipo, monto')
+  ]);
+
+  const ingresosVentas = (resVentas.data || [])
+    .filter(v => normTxt(v.metodo).includes(pref))
+    .reduce((a, v) => a + (Number(v.subtotal) || 0), 0);
+
+  const retirosPrevios = (resBancos.data || [])
+    .filter(m => normTxt(m.banco).includes(pref) && normTxt(m.tipo).includes('retiro'))
+    .reduce((a, m) => a + (Number(m.monto) || 0), 0);
+
+  const saldo = Math.round(ingresosVentas - retirosPrevios);
+
   if (saldo > 0) {
-    await sb.from('bancos').insert({
+    const { error } = await sb.from('bancos').insert({
       fecha: hoyIso,
+      hora: horaActual, // <-- ESTA LÍNEA FALTABA
       banco,
       tipo: 'Retiro',
       detalle: 'Retiro total a caja',
       monto: saldo
     });
+    if (error) throw error;
   }
   return await sbObtenerDatosIniciales();
 }
